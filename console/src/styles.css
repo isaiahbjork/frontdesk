@@ -143,7 +143,7 @@ h2 {
 }
 
 .shell {
-  max-width: 1240px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 0 32px;
 }
@@ -375,7 +375,7 @@ h2 {
   grid-template-columns: auto auto 1fr auto;
   align-items: center;
   gap: 18px;
-  padding: 14px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
 .play {
@@ -469,11 +469,11 @@ h2 {
 
 /* inbox: list, thread, run */
 .view {
-  padding-top: 24px;
+  padding-top: 20px;
 }
 .inbox {
   display: grid;
-  grid-template-columns: 290px minmax(0, 1fr) 340px;
+  grid-template-columns: 280px minmax(0, 1fr) 360px;
   gap: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
