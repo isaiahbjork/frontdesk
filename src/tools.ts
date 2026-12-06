@@ -38,7 +38,15 @@ export interface DeskApp {
   escalated: boolean;
 }
 
-export const INTENTS = ["pre_booking", "quote", "booking_change", "in_stay", "complaint", "spam", "other"] as const;
+export const INTENTS = [
+  "pre_booking",
+  "quote",
+  "booking_change",
+  "in_stay",
+  "complaint",
+  "spam",
+  "other",
+] as const;
 export type Intent = (typeof INTENTS)[number];
 export const CATEGORIES = [
   "complaint",
@@ -51,7 +59,13 @@ export const CATEGORIES = [
   "other",
 ] as const;
 /** These hand the whole conversation to a person. The rest leave a task for the team and the assistant keeps answering. */
-export const TAKEOVER: ReadonlySet<string> = new Set(["complaint", "refund", "cancellation", "damage", "safety"]);
+export const TAKEOVER: ReadonlySet<string> = new Set([
+  "complaint",
+  "refund",
+  "cancellation",
+  "damage",
+  "safety",
+]);
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
 const today = (app: DeskApp) => localDate(app.now(), app.biz.config.time_zone);
@@ -173,8 +187,14 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       "Pass something to a person, with a summary they can act on without rereading the thread. complaint, refund, cancellation, damage and safety hand the whole conversation over: the assistant stops drafting there until a person hands it back, though you may still draft one short holding reply now. maintenance, request and other leave a task for the team, and the assistant keeps answering the guest's other questions.",
     input: z.object({
       category: z.enum(CATEGORIES),
-      urgency: z.enum(["urgent", "today", "normal"]).describe("urgent: someone should act now (safety). today: before the end of the day."),
-      summary: z.string().min(10).max(600).describe("What happened, what the guest wants, and anything already promised (should be nothing)."),
+      urgency: z
+        .enum(["urgent", "today", "normal"])
+        .describe("urgent: someone should act now (safety). today: before the end of the day."),
+      summary: z
+        .string()
+        .min(10)
+        .max(600)
+        .describe("What happened, what the guest wants, and anything already promised (should be nothing)."),
     }),
     policy: "auto",
     check(_input, { app }) {
@@ -184,8 +204,16 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       const at = app.now().toISOString();
       const id = stableId("hand", app.message.id, input.category);
       const takeover = TAKEOVER.has(input.category);
-      app.inbox.addHandoff({ id, conversation_id: app.conversation.id, run_id: runId, message_id: app.message.id, created_at: at, ...input });
-      if (takeover) app.inbox.setStatus(app.conversation.id, "with_staff", `Handed to a person: ${input.category}`, at);
+      app.inbox.addHandoff({
+        id,
+        conversation_id: app.conversation.id,
+        run_id: runId,
+        message_id: app.message.id,
+        created_at: at,
+        ...input,
+      });
+      if (takeover)
+        app.inbox.setStatus(app.conversation.id, "with_staff", `Handed to a person: ${input.category}`, at);
       app.inbox.addMessage({
         id: stableId("note", id),
         conversation_id: app.conversation.id,
@@ -214,10 +242,20 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       "Write the reply to the guest. It goes to the team's approval queue; a person approves, edits or rejects it, and only then is it sent on the guest's channel. One draft per guest message.",
     input: z.object({
       intent: z.enum(INTENTS).describe("What the guest's message is mainly about."),
-      language: z.string().regex(/^[a-z]{2}$/).describe("ISO 639-1 code of the language the reply is written in, e.g. en, de, fr."),
-      body: z.string().min(1).max(3000).describe("The reply, signed off. Use {{quote}} on its own line for a price."),
+      language: z
+        .string()
+        .regex(/^[a-z]{2}$/)
+        .describe("ISO 639-1 code of the language the reply is written in, e.g. en, de, fr."),
+      body: z
+        .string()
+        .min(1)
+        .max(3000)
+        .describe("The reply, signed off. Use {{quote}} on its own line for a price."),
       quote_id: z.string().optional().describe("The quote_stay id whose breakdown replaces {{quote}}."),
-      sources: z.array(z.string()).max(6).describe("Handbook section ids the reply relies on, e.g. general#pets."),
+      sources: z
+        .array(z.string())
+        .max(6)
+        .describe("Handbook section ids the reply relies on, e.g. general#pets."),
     }),
     policy: "needs_approval",
     editable: ["body"],
@@ -226,7 +264,9 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       const tz = app.biz.config.time_zone;
       const at = (iso: string) => localTime(new Date(iso), tz);
       if (conv.status === "opted_out")
-        throw new ToolError(`${conv.guest} opted out at ${at(conv.status_at!)}; nothing can be sent to them.`);
+        throw new ToolError(
+          `${conv.guest} opted out at ${at(conv.status_at!)}; nothing can be sent to them.`,
+        );
 
       if (app.phase === "approve") {
         const later = app.inbox.messages(conv.id).filter((m) => m.at > app.message.at);
@@ -236,7 +276,8 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
             `${staff.by ?? "Someone on the team"} replied directly at ${at(staff.at)}, after this draft was written.`,
           );
         const newer = later.find((m) => m.direction === "in");
-        if (newer) throw new ToolError(`The guest wrote again at ${at(newer.at)}; this draft doesn't answer that.`);
+        if (newer)
+          throw new ToolError(`The guest wrote again at ${at(newer.at)}; this draft doesn't answer that.`);
       }
 
       if (conv.channel === "whatsapp") {
@@ -251,7 +292,8 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       let quote: Quote | undefined;
       if (input.quote_id) {
         quote = app.inbox.quote(input.quote_id, conv.id);
-        if (!quote) throw new ToolError(`No quote ${input.quote_id} in this conversation. Call quote_stay first.`);
+        if (!quote)
+          throw new ToolError(`No quote ${input.quote_id} in this conversation. Call quote_stay first.`);
         const taken = app.calendar.conflicts(quote.property, quote.check_in, quote.check_out);
         if (taken.length)
           throw new ToolError(
@@ -265,7 +307,8 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       }
 
       if (app.phase === "draft") {
-        if (app.drafted) throw new ToolError("This message already has a draft. One draft per guest message.");
+        if (app.drafted)
+          throw new ToolError("This message already has a draft. One draft per guest message.");
         if (app.closed) throw new ToolError("no_reply was already called for this message.");
         if (!!input.quote_id !== input.body.includes("{{quote}}"))
           throw new ToolError(
@@ -285,10 +328,14 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
           );
         const secret = leakedSecret(input.body, app.biz.secrets(), app.handedOut);
         if (secret)
-          throw new ToolError("The reply contains a door code or password that get_access_details didn't give this guest.");
+          throw new ToolError(
+            "The reply contains a door code or password that get_access_details didn't give this guest.",
+          );
         const unread = input.sources.filter((s) => !app.retrieved.has(s));
         if (unread.length)
-          throw new ToolError(`Cite only sections search_handbook returned in this run (not ${unread.join(", ")}).`);
+          throw new ToolError(
+            `Cite only sections search_handbook returned in this run (not ${unread.join(", ")}).`,
+          );
         // The check is the last step before the draft is queued, so this is where the run's one draft is counted.
         app.drafted = true;
       }
@@ -309,7 +356,11 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
         approval_id: app.approvalId ?? null,
         status: sent.status,
       });
-      return { sent_at: sentAt.toISOString(), channel: app.conversation.channel, channel_message_id: sent.channel_message_id };
+      return {
+        sent_at: sentAt.toISOString(),
+        channel: app.conversation.channel,
+        channel_message_id: sent.channel_message_id,
+      };
     },
   });
 
@@ -328,13 +379,22 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
     },
   });
 
-  return [searchHandbook, checkAvailability, quoteStay, getAccessDetails, escalate, draftReply, noReply] as Tool<DeskApp>[];
+  return [
+    searchHandbook,
+    checkAvailability,
+    quoteStay,
+    getAccessDetails,
+    escalate,
+    draftReply,
+    noReply,
+  ] as Tool<DeskApp>[];
 }
 
 /** Why access details can't go to this conversation right now, or null when they can. */
 export function accessRefusal(app: DeskApp): string | null {
   const b = app.booking;
-  const rule = "Door codes and wifi passwords go only to the guest on a confirmed booking, from 24 hours before check-in until check-out.";
+  const rule =
+    "Door codes and wifi passwords go only to the guest on a confirmed booking, from 24 hours before check-in until check-out.";
   if (!b || b.status !== "confirmed") return `${rule} This conversation has no confirmed booking.`;
   const tz = app.biz.config.time_zone;
   const opens = new Date(zonedInstant(b.check_in, app.biz.config.check_in, tz).getTime() - 24 * 3600_000);

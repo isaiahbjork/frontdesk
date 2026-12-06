@@ -66,7 +66,8 @@ export class Handbook {
       (s) => !opts.property || s.file === "general" || s.file === opts.property,
     );
     const df = new Map<string, number>();
-    for (const s of pool) for (const t of new Set(terms(`${s.title} ${s.text}`))) df.set(t, (df.get(t) ?? 0) + 1);
+    for (const s of pool)
+      for (const t of new Set(terms(`${s.title} ${s.text}`))) df.set(t, (df.get(t) ?? 0) + 1);
     const scored = pool.map((s) => {
       const title = new Set(terms(s.title));
       const body = terms(s.text);

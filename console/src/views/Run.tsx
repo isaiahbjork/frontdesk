@@ -47,7 +47,11 @@ export function RunPanel({ data, run, t }: { data: ConsoleData; run: Run | undef
 function StepRow({ step: s, data }: { step: Step; data: ConsoleData }) {
   if (s.kind === "model") {
     const out = (s.output ?? {}) as { text?: string };
-    const tokens = (s.input_tokens ?? 0) + (s.output_tokens ?? 0) + (s.cache_read_tokens ?? 0) + (s.cache_write_tokens ?? 0);
+    const tokens =
+      (s.input_tokens ?? 0) +
+      (s.output_tokens ?? 0) +
+      (s.cache_read_tokens ?? 0) +
+      (s.cache_write_tokens ?? 0);
     return (
       <li className="step model">
         <span className="dot" aria-hidden />
@@ -96,7 +100,8 @@ function StatusChip({ step: s }: { step: Step }) {
     );
   }
   if (s.status === "queued") return <span className="chip accent">queued for a person</span>;
-  if (["invalid", "error", "blocked", "refused"].includes(s.status)) return <span className="chip bad">{s.status}</span>;
+  if (["invalid", "error", "blocked", "refused"].includes(s.status))
+    return <span className="chip bad">{s.status}</span>;
   return null;
 }
 
@@ -107,12 +112,20 @@ function Detail({ step: s, data }: { step: Step; data: ConsoleData }) {
     case "search_handbook":
       return (
         <div className="step-detail">
-          <p className="muted">“{String(input.query)}”{input.property ? ` in ${String(input.property)}` : ""}</p>
+          <p className="muted">
+            “{String(input.query)}”{input.property ? ` in ${String(input.property)}` : ""}
+          </p>
           <Sections ids={((output.sections as Array<{ id: string }>) ?? []).map((x) => x.id)} data={data} />
         </div>
       );
     case "check_availability": {
-      const stays = (output.stays as Array<{ name: string; available: boolean; problems?: string[]; open_nearby?: Array<{ label: string }> }>) ?? [];
+      const stays =
+        (output.stays as Array<{
+          name: string;
+          available: boolean;
+          problems?: string[];
+          open_nearby?: Array<{ label: string }>;
+        }>) ?? [];
       return (
         <ul className="avail">
           <li className="muted">
@@ -123,7 +136,9 @@ function Detail({ step: s, data }: { step: Step; data: ConsoleData }) {
             <li key={x.name}>
               <span className={x.available ? "ok" : "no"}>{x.available ? "open" : "no"}</span> {x.name}
               {x.problems && <span className="muted"> · {x.problems.join(" ")}</span>}
-              {x.open_nearby?.length ? <span className="muted"> · open: {x.open_nearby.map((o) => o.label).join(", ")}</span> : null}
+              {x.open_nearby?.length ? (
+                <span className="muted"> · open: {x.open_nearby.map((o) => o.label).join(", ")}</span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -136,8 +151,8 @@ function Detail({ step: s, data }: { step: Step; data: ConsoleData }) {
     case "get_access_details":
       return (
         <p className="step-detail">
-          Door code and wifi for booking {String(output.booking)} ({String(output.property)}), checked against the booking and the
-          24-hour rule
+          Door code and wifi for booking {String(output.booking)} ({String(output.property)}), checked against
+          the booking and the 24-hour rule
         </p>
       );
     case "escalate":
@@ -178,7 +193,12 @@ function Sections({ ids, data }: { ids: string[]; data: ConsoleData }) {
     <div className="sections">
       <p className="tags">
         {ids.map((id) => (
-          <button key={id} className={`chip ${open === id ? "accent" : ""}`} onClick={() => setOpen(open === id ? null : id)} aria-expanded={open === id}>
+          <button
+            key={id}
+            className={`chip ${open === id ? "accent" : ""}`}
+            onClick={() => setOpen(open === id ? null : id)}
+            aria-expanded={open === id}
+          >
             {id}
           </button>
         ))}

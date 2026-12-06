@@ -119,7 +119,14 @@ export interface DayEvent {
   by?: string;
   conversation?: string;
   text?: string;
-  booking?: { id: string; property: string; check_in: string; check_out: string; channel: string; guest: string };
+  booking?: {
+    id: string;
+    property: string;
+    check_in: string;
+    check_out: string;
+    channel: string;
+    guest: string;
+  };
 }
 
 export interface ConsoleData {
@@ -128,7 +135,13 @@ export interface ConsoleData {
   label: string;
   live: boolean;
   generated_at: string;
-  business: { name: string; town: string; time_zone: string; staff: string[]; houses: Array<{ id: string; name: string; sleeps: number; pets: boolean }> };
+  business: {
+    name: string;
+    town: string;
+    time_zone: string;
+    staff: string[];
+    houses: Array<{ id: string; name: string; sleeps: number; pets: boolean }>;
+  };
   day: string | null;
   events: DayEvent[];
   conversations: Conversation[];

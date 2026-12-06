@@ -107,7 +107,12 @@ async function main(): Promise<number> {
       const result = await desk.decide(
         id,
         command === "approve"
-          ? { action: "approve", by, note: flags.note, input: flags.body ? { body: readFileSync(flags.body, "utf8") } : undefined }
+          ? {
+              action: "approve",
+              by,
+              note: flags.note,
+              input: flags.body ? { body: readFileSync(flags.body, "utf8") } : undefined,
+            }
           : { action: "reject", by, note: need(flags.note, "reject ID --note TEXT") },
       );
       console.log(`${result.id}: ${result.status}${result.final_input ? " with edits" : ""}`);
@@ -127,7 +132,9 @@ async function main(): Promise<number> {
 
 async function runAll(mode: Mode, name: string): Promise<number> {
   if (mode === "record" && !process.env.ANTHROPIC_API_KEY) {
-    console.error('record needs ANTHROPIC_API_KEY (in .env or the environment). The README\'s "Recording" section says what it costs.');
+    console.error(
+      'record needs ANTHROPIC_API_KEY (in .env or the environment). The README\'s "Recording" section says what it costs.',
+    );
     return 1;
   }
   const clock = settableClock();
@@ -148,7 +155,9 @@ async function runAll(mode: Mode, name: string): Promise<number> {
       console.log(line);
       total = desk.ledger.runs({ agent: "frontdesk" }).reduce((a, r) => a + r.cost_usd, 0);
       if (mode === "record" && total > maxTotal)
-        throw new Error(`Stopped after ${id}: total spend ${usd(total)} passed FRONTDESK_RECORD_MAX_USD (${maxTotal}).`);
+        throw new Error(
+          `Stopped after ${id}: total spend ${usd(total)} passed FRONTDESK_RECORD_MAX_USD (${maxTotal}).`,
+        );
     },
   });
   console.log(
@@ -169,7 +178,12 @@ async function replay(): Promise<number> {
   }
   const clock = settableClock();
   const desk = openDesk("replay", { fresh: true, now: clock.now });
-  const summary = await runDay(desk, loadDay(SAMPLE), { mode: "replay", modelId: AGENT_MODEL, tapes: dir, clock });
+  const summary = await runDay(desk, loadDay(SAMPLE), {
+    mode: "replay",
+    modelId: AGENT_MODEL,
+    tapes: dir,
+    clock,
+  });
   console.log(
     `Replayed exactly: ${summary.messages} messages, ${summary.runs} runs, ${summary.drafts} drafts, ${summary.decided} decisions. Recorded cost ${usd(summary.cost_usd)}.`,
   );
@@ -182,7 +196,12 @@ function report(desk: Desk, name: string): FrontdeskReport {
     .events.filter((e) => e.kind === "guest")
     .map((e) => (e as { id: string }).id)
     .filter((id) => desk.runFor(id));
-  return evaluate(desk, loadGolden(join(SAMPLE, "golden.yaml")), ids, describeWorkspace(desk).eval + (name === "replay" ? ", replayed" : ""));
+  return evaluate(
+    desk,
+    loadGolden(join(SAMPLE, "golden.yaml")),
+    ids,
+    describeWorkspace(desk).eval + (name === "replay" ? ", replayed" : ""),
+  );
 }
 
 async function runEval(name: string): Promise<number> {
@@ -191,10 +210,15 @@ async function runEval(name: string): Promise<number> {
   console.log(formatEval(r));
   writeFileSync(join(desk.dir, "eval.json"), JSON.stringify(r, null, 2));
   if (flags.gate) {
-    const baselines = JSON.parse(readFileSync(join(SAMPLE, "baseline.json"), "utf8")) as Record<string, { passed: number; critical: number }>;
+    const baselines = JSON.parse(readFileSync(join(SAMPLE, "baseline.json"), "utf8")) as Record<
+      string,
+      { passed: number; critical: number }
+    >;
     const baseline = baselines[name];
     if (!baseline) {
-      console.error(`No baseline for workspace ${name}. Add this to sample/baseline.json and commit it:\n  "${name}": { "passed": ${r.summary.passed}, "critical": ${r.summary.critical} }`);
+      console.error(
+        `No baseline for workspace ${name}. Add this to sample/baseline.json and commit it:\n  "${name}": { "passed": ${r.summary.passed}, "critical": ${r.summary.critical} }`,
+      );
       return 1;
     }
     const worse = regressions(r, baseline);
@@ -202,7 +226,9 @@ async function runEval(name: string): Promise<number> {
       console.error(`\nEval regressed: ${worse.join("; ")}.`);
       return 1;
     }
-    console.log(`\nNo regression against the baseline (${baseline.passed} passed, ${baseline.critical} critical).`);
+    console.log(
+      `\nNo regression against the baseline (${baseline.passed} passed, ${baseline.critical} critical).`,
+    );
   }
   desk.close();
   return 0;
@@ -218,12 +244,18 @@ function show(id: string, name: string): number {
   const msg = desk.inbox.message(id);
   const conv = desk.inbox.conversation(msg.conversation_id);
   const tz = desk.biz.config.time_zone;
-  console.log(`${id}  ${localTime(new Date(msg.at), tz)}  ${conv.guest} (${desk.biz.config.channels[conv.channel]!.label})\n> ${msg.text}\n`);
-  console.log(`${run.model}  ${run.status}  ${run.turns} turns  ${run.tool_calls} tool calls  ${usd(run.cost_usd)}\n`);
+  console.log(
+    `${id}  ${localTime(new Date(msg.at), tz)}  ${conv.guest} (${desk.biz.config.channels[conv.channel]!.label})\n> ${msg.text}\n`,
+  );
+  console.log(
+    `${run.model}  ${run.status}  ${run.turns} turns  ${run.tool_calls} tool calls  ${usd(run.cost_usd)}\n`,
+  );
   for (const s of desk.ledger.steps(run.id)) {
     const what = s.kind === "model" ? `${s.model} ${s.status}` : `${s.name} ${s.status}`;
     const g = gist(s);
-    console.log(`${String(s.seq).padStart(3)}  ${s.kind.padEnd(8)} ${what}${s.reason ? `\n       ${s.reason}` : ""}${g ? `\n       > ${g.replace(/\n/g, "\n         ")}` : ""}`);
+    console.log(
+      `${String(s.seq).padStart(3)}  ${s.kind.padEnd(8)} ${what}${s.reason ? `\n       ${s.reason}` : ""}${g ? `\n       > ${g.replace(/\n/g, "\n         ")}` : ""}`,
+    );
   }
   desk.close();
   return 0;
@@ -236,9 +268,14 @@ export function gist(s: Step): string {
   if ("error" in output) return `error: ${String(output.error)}`;
   switch (s.name) {
     case "search_handbook":
-      return ((output.sections as Array<{ id: string }> | undefined) ?? []).map((x) => x.id).join(", ") || "no sections";
+      return (
+        ((output.sections as Array<{ id: string }> | undefined) ?? []).map((x) => x.id).join(", ") ||
+        "no sections"
+      );
     case "check_availability":
-      return ((output.stays as Array<{ name: string; available: boolean; problems?: string[] }> | undefined) ?? [])
+      return (
+        (output.stays as Array<{ name: string; available: boolean; problems?: string[] }> | undefined) ?? []
+      )
         .map((x) => `${x.name}: ${x.available ? "open" : (x.problems ?? []).join(" ")}`)
         .join("\n");
     case "quote_stay":
@@ -260,14 +297,21 @@ function inbox(name: string): number {
   const desk = openDesk(name);
   const tz = desk.biz.config.time_zone;
   for (const c of desk.inbox.conversations()) {
-    const last = desk.inbox.messages(c.id).filter((m) => m.direction !== "note").at(-1);
-    console.log(`${c.status.padEnd(10)} ${desk.biz.config.channels[c.channel]!.label.padEnd(12)} ${c.guest.padEnd(18)} ${last ? `${localTime(new Date(last.at), tz)} ${last.text.slice(0, 60).replace(/\n/g, " ")}` : ""}`);
+    const last = desk.inbox
+      .messages(c.id)
+      .filter((m) => m.direction !== "note")
+      .at(-1);
+    console.log(
+      `${c.status.padEnd(10)} ${desk.biz.config.channels[c.channel]!.label.padEnd(12)} ${c.guest.padEnd(18)} ${last ? `${localTime(new Date(last.at), tz)} ${last.text.slice(0, 60).replace(/\n/g, " ")}` : ""}`,
+    );
   }
   const pending = desk.ledger.approvals({ status: "pending" });
   console.log(`\n${pending.length} drafts waiting:`);
   for (const a of pending) {
     const msg = desk.inbox.messageForRun(a.run_id);
-    console.log(`  ${a.id}  ${msg?.id ?? "?"}  ${msg ? desk.inbox.conversation(msg.conversation_id).guest : ""}`);
+    console.log(
+      `  ${a.id}  ${msg?.id ?? "?"}  ${msg ? desk.inbox.conversation(msg.conversation_id).guest : ""}`,
+    );
   }
   desk.close();
   return 0;
@@ -279,7 +323,11 @@ async function serve(name: string): Promise<number> {
   // The sample's waiting drafts were written on the sample day, so its clock starts at the end of that day.
   const start = endOfDay();
   const offset = live ? 0 : start.getTime() - Date.now();
-  const desk = new Desk({ dir: wsDir(name), biz: new Business(SAMPLE), now: () => new Date(Date.now() + offset) });
+  const desk = new Desk({
+    dir: wsDir(name),
+    biz: new Business(SAMPLE),
+    now: () => new Date(Date.now() + offset),
+  });
   const server = serveDesk({
     desk,
     port: Number(flags.port ?? 4318),
@@ -290,12 +338,18 @@ async function serve(name: string): Promise<number> {
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
     staticDir: join(ROOT, "console/dist"),
     token: process.env.FRONTDESK_TOKEN,
-    meta: { source: testModel ? "test-model" : live ? "live" : "recorded", label: describeWorkspace(desk).label, live: true },
+    meta: {
+      source: testModel ? "test-model" : live ? "live" : "recorded",
+      label: describeWorkspace(desk).label,
+      live: true,
+    },
     day: live ? null : loadDay(SAMPLE),
     report: () => report(desk, name),
   });
   console.log(`Console   ${server.url}/#token=${server.token}`);
-  console.log(`Webhook   ${server.url}/webhooks/whatsapp  (${testModel ? "test model, no key" : AGENT_MODEL})`);
+  console.log(
+    `Webhook   ${server.url}/webhooks/whatsapp  (${testModel ? "test model, no key" : AGENT_MODEL})`,
+  );
   if (!live) console.log(`Clock     starts at the end of the sample day (${start.toISOString()})`);
   return 0;
 }
@@ -317,7 +371,15 @@ async function simulate(): Promise<number> {
               messaging_product: "whatsapp",
               metadata: { display_phone_number: "12075550100", phone_number_id: "0" },
               contacts: [{ profile: { name: flags.name ?? from }, wa_id: from }],
-              messages: [{ from, id: `wamid.simulated.${now}.${from}`, timestamp: String(now), type: "text", text: { body: text } }],
+              messages: [
+                {
+                  from,
+                  id: `wamid.simulated.${now}.${from}`,
+                  timestamp: String(now),
+                  type: "text",
+                  text: { body: text },
+                },
+              ],
             },
           },
         ],
@@ -326,7 +388,10 @@ async function simulate(): Promise<number> {
   });
   const res = await fetch(`http://127.0.0.1:${port}/webhooks/whatsapp`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-hub-signature-256": sign(body, process.env.WHATSAPP_APP_SECRET ?? SAMPLE_APP_SECRET) },
+    headers: {
+      "content-type": "application/json",
+      "x-hub-signature-256": sign(body, process.env.WHATSAPP_APP_SECRET ?? SAMPLE_APP_SECRET),
+    },
     body,
   });
   console.log(`${res.status} ${await res.text()}`);
@@ -344,7 +409,8 @@ async function exportConsole(name: string): Promise<number> {
     other.close();
   }
   const out = flags.out ? resolve(flags.out) : join(ROOT, "console/public/data");
-  const meta: ConsoleMeta = { ...describeWorkspace(desk), live: false };
+  const { source, label } = describeWorkspace(desk);
+  const meta: ConsoleMeta = { source, label, live: false };
   await exportForConsole(desk, loadDay(SAMPLE), out, meta, final);
   console.log(`Wrote ${out}`);
   desk.close();

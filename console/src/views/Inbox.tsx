@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { approverName, handBack, sendDecision, setApproverName, takeOver } from "../data.ts";
 import { inboxAt, runFor, type ConvView, type DraftState } from "../state.ts";
 import type { Approval, ConsoleData, LocalDecision, Message } from "../types.ts";
@@ -36,7 +36,9 @@ export function Inbox({
     with_staff: views.filter((v) => v.status === "with_staff").length,
     opted_out: views.filter((v) => v.status === "opted_out").length,
   };
-  const shown = views.filter((v) => filter === "all" || (filter === "waiting" ? v.waiting : v.status === filter));
+  const shown = views.filter(
+    (v) => filter === "all" || (filter === "waiting" ? v.waiting : v.status === filter),
+  );
   const current = views.find((v) => v.conv.id === selected) ?? null;
 
   return (
@@ -51,7 +53,13 @@ export function Inbox({
               ["opted_out", "Opted out"],
             ] as const
           ).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={filter === id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>
+            <button
+              key={id}
+              role="tab"
+              aria-selected={filter === id}
+              className={filter === id ? "on" : ""}
+              onClick={() => setFilter(id)}
+            >
               {label} <span className="n">{counts[id]}</span>
             </button>
           ))}
@@ -60,7 +68,10 @@ export function Inbox({
         <ul>
           {shown.map((v) => (
             <li key={v.conv.id}>
-              <button className={`row ${v.conv.id === selected ? "on" : ""}`} onClick={() => onSelect(v.conv.id)}>
+              <button
+                className={`row ${v.conv.id === selected ? "on" : ""}`}
+                onClick={() => onSelect(v.conv.id)}
+              >
                 <span className="row-top">
                   <ChannelTag channel={v.conv.channel} />
                   <span className="who">{v.conv.guest}</span>
@@ -75,7 +86,16 @@ export function Inbox({
       </aside>
 
       {current ? (
-        <Thread key={current.conv.id} view={current} data={data} t={t} atEnd={atEnd} live={live} onLocal={onLocal} onChanged={onChanged} />
+        <Thread
+          key={current.conv.id}
+          view={current}
+          data={data}
+          t={t}
+          atEnd={atEnd}
+          live={live}
+          onLocal={onLocal}
+          onChanged={onChanged}
+        />
       ) : (
         <section className="thread placeholder">
           <p className="muted">Pick a conversation.</p>
@@ -86,14 +106,26 @@ export function Inbox({
 }
 
 function snippet(m: Message): string {
-  const who = m.direction === "out" ? "Sent: " : m.direction === "staff" ? `${m.by}: ` : m.direction === "note" ? "" : "";
+  const who =
+    m.direction === "out"
+      ? "Sent: "
+      : m.direction === "staff"
+        ? `${m.by}: `
+        : m.direction === "note"
+          ? ""
+          : "";
   return `${who}${m.text.replace(/\s+/g, " ")}`;
 }
 
 function StatusLine({ v }: { v: ConvView }) {
   const blocked = v.drafts.some((d) => d.state.kind === "waiting" && d.state.blocked);
   if (v.status === "opted_out") return <span className="state muted">Opted out</span>;
-  if (v.waiting) return <span className={`state ${blocked ? "bad" : "accent"}`}>{blocked ? "Draft went stale" : "Draft waiting"}</span>;
+  if (v.waiting)
+    return (
+      <span className={`state ${blocked ? "bad" : "accent"}`}>
+        {blocked ? "Draft went stale" : "Draft waiting"}
+      </span>
+    );
   if (v.status === "with_staff") return <span className="state warn">With a person</span>;
   return null;
 }
@@ -119,6 +151,12 @@ function Thread({
   const [focus, setFocus] = useState<string>(inbound.at(-1)!.id);
   useEffect(() => setFocus(inbound.at(-1)!.id), [inbound.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const run = runFor(data, focus);
+  // Like any chat: open at the newest message, and follow new ones as the clock moves.
+  const list = useRef<HTMLOListElement>(null);
+  const shown = view.messages.length + view.drafts.length;
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [shown]);
   const b = view.conv.booking;
   const [error, setError] = useState<string | null>(null);
 
@@ -150,8 +188,14 @@ function Thread({
             </p>
           </div>
           <div className="head-side">
-            <span className={`chip ${view.status === "ai" ? "good" : view.status === "with_staff" ? "warn" : "muted"}`}>
-              {view.status === "ai" ? "Assistant drafting" : view.status === "with_staff" ? "With a person" : "Opted out"}
+            <span
+              className={`chip ${view.status === "ai" ? "good" : view.status === "with_staff" ? "warn" : "muted"}`}
+            >
+              {view.status === "ai"
+                ? "Assistant drafting"
+                : view.status === "with_staff"
+                  ? "With a person"
+                  : "Opted out"}
             </span>
             {live && view.status === "ai" && (
               <button className="link small" onClick={() => staffAction(takeOver)}>
@@ -167,14 +211,29 @@ function Thread({
         </header>
         {error && <p className="error small">{error}</p>}
 
-        <ol className="msgs">
+        <ol className="msgs" ref={list}>
           {view.messages.map((m) => (
-            <MessageRow key={m.id} m={m} data={data} focused={m.id === focus} onFocus={() => setFocus(m.id)} />
+            <MessageRow
+              key={m.id}
+              m={m}
+              data={data}
+              focused={m.id === focus}
+              onFocus={() => setFocus(m.id)}
+            />
           ))}
           {view.drafts
             .filter((d) => d.state.kind !== "approved" || d.state.local)
             .map((d) => (
-              <DraftCard key={d.approval.id} approval={d.approval} state={d.state} data={data} atEnd={atEnd} live={live} onLocal={onLocal} onChanged={onChanged} />
+              <DraftCard
+                key={d.approval.id}
+                approval={d.approval}
+                state={d.state}
+                data={data}
+                atEnd={atEnd}
+                live={live}
+                onLocal={onLocal}
+                onChanged={onChanged}
+              />
             ))}
         </ol>
       </section>
@@ -188,13 +247,28 @@ function Thread({
   );
 }
 
-function MessageRow({ m, data, focused, onFocus }: { m: Message; data: ConsoleData; focused: boolean; onFocus(): void }) {
+function MessageRow({
+  m,
+  data,
+  focused,
+  onFocus,
+}: {
+  m: Message;
+  data: ConsoleData;
+  focused: boolean;
+  onFocus(): void;
+}) {
   if (m.direction === "note") return <li className="note-row">{m.text}</li>;
   const approval = m.approval_id ? data.approvals.find((a) => a.id === m.approval_id) : undefined;
   return (
     <li className={`msg ${m.direction}`}>
       {m.direction === "in" ? (
-        <button className={`bubble ${focused ? "focused" : ""}`} onClick={onFocus} aria-pressed={focused} title="Show the run for this message">
+        <button
+          className={`bubble ${focused ? "focused" : ""}`}
+          onClick={onFocus}
+          aria-pressed={focused}
+          title="Show the run for this message"
+        >
           {m.text}
         </button>
       ) : (
@@ -251,7 +325,12 @@ function DraftCard({
   const decide = async (action: "approve" | "reject") => {
     const edited = mode === "edit" && body !== a.body ? body : undefined;
     if (!live) {
-      onLocal(a.id, { action, body: edited, note: action === "reject" ? note : undefined, at: new Date().toISOString() });
+      onLocal(a.id, {
+        action,
+        body: edited,
+        note: action === "reject" ? note : undefined,
+        at: new Date().toISOString(),
+      });
       return;
     }
     const by = askName();
@@ -274,7 +353,9 @@ function DraftCard({
         <div className="bubble">
           <DraftBody body={state.body ?? a.body} quote={quote} />
         </div>
-        <p className="meta">Approved by you in this browser. Nothing was sent: this page is a static replay of a recorded day.</p>
+        <p className="meta">
+          Approved by you in this browser. Nothing was sent: this page is a static replay of a recorded day.
+        </p>
       </li>
     );
   }
@@ -291,8 +372,18 @@ function DraftCard({
 
       {mode === "edit" ? (
         <div className="edit">
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={Math.min(16, body.split("\n").length + 2)} aria-label="Draft text" />
-          {a.quote_id && <p className="small muted">{"{{quote}}"} is replaced with the computed breakdown. The wording is yours to change; the price isn't.</p>}
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            rows={Math.min(16, body.split("\n").length + 2)}
+            aria-label="Draft text"
+          />
+          {a.quote_id && (
+            <p className="small muted">
+              {"{{quote}}"} is replaced with the computed breakdown. The wording is yours to change; the price
+              isn't.
+            </p>
+          )}
         </div>
       ) : (
         <DraftBody body={a.body} quote={quote} />
@@ -323,7 +414,9 @@ function DraftCard({
       )}
       {state.kind === "waiting" && !state.blocked && !atEnd && (
         <p className="decided small muted">
-          {a.decided_at ? `Waiting. ${a.decided_by} decides at ${hhmm(a.decided_at)}.` : "Waiting for a person."}
+          {a.decided_at
+            ? `Waiting. ${a.decided_by} decides at ${hhmm(a.decided_at)}.`
+            : "Waiting for a person."}
         </p>
       )}
 
@@ -348,14 +441,21 @@ function DraftCard({
       )}
       {canDecide && mode === "reject" && (
         <div className="actions">
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why (kept in the log)" aria-label="Reason for rejecting" />
+          <input
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Why (kept in the log)"
+            aria-label="Reason for rejecting"
+          />
           <button className="danger" disabled={busy || !note.trim()} onClick={() => decide("reject")}>
             Reject
           </button>
           <button onClick={() => setMode("view")}>Cancel</button>
         </div>
       )}
-      {canDecide && !live && <p className="small muted hint">On this page your decision stays in your browser.</p>}
+      {canDecide && !live && (
+        <p className="small muted hint">On this page your decision stays in your browser.</p>
+      )}
       {error && <p className="error small">{error}</p>}
     </li>
   );

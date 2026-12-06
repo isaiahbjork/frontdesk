@@ -65,7 +65,14 @@ const fmt12 = (hhmm: string) => {
 };
 
 export function frontdeskAgent(biz: Business, model = AGENT_MODEL): Agent<DeskApp> {
-  return { name: "frontdesk", model, system: systemPrompt(biz), tools: buildTools(biz), maxTokens: 6000, effort: "medium" };
+  return {
+    name: "frontdesk",
+    model,
+    system: systemPrompt(biz),
+    tools: buildTools(biz),
+    maxTokens: 6000,
+    effort: "medium",
+  };
 }
 
 /** The run's prompt: today's date, who this is, their booking, the thread so far, and the new message. */
@@ -79,8 +86,7 @@ export function messagePrompt(
   const tz = biz.config.time_zone;
   const now = new Date(message.at);
   const channel = biz.config.channels[conv.channel]!;
-  const who =
-    conv.channel === "whatsapp" ? `${conv.guest} (${formatPhone(conv.handle)})` : conv.guest;
+  const who = conv.channel === "whatsapp" ? `${conv.guest} (${formatPhone(conv.handle)})` : conv.guest;
   const lines = [
     `Today is ${localLabel(now, tz)} in ${biz.config.town}.`,
     "",
@@ -103,12 +109,19 @@ export function messagePrompt(
       lines.push(`[${shortStamp(new Date(m.at), tz)}] ${label}: ${m.text}`);
     }
   }
-  lines.push("", `New message from the guest at ${localTime(now, tz)}:`, "<guest_message>", message.text, "</guest_message>");
+  lines.push(
+    "",
+    `New message from the guest at ${localTime(now, tz)}:`,
+    "<guest_message>",
+    message.text,
+    "</guest_message>",
+  );
   return lines.join("\n");
 }
 
 function describeBooking(biz: Business, b: Booking | null, conv: Conversation, today: string): string {
-  if (!b) return conv.channel === "whatsapp" ? "Booking: none found for this number." : "Booking: none found.";
+  if (!b)
+    return conv.channel === "whatsapp" ? "Booking: none found for this number." : "Booking: none found.";
   const p = biz.property(b.property);
   const stay = `${p.name}, ${shortDate(b.check_in)} to ${shortDate(b.check_out)}, ${b.guests} ${b.guests === 1 ? "guest" : "guests"}${b.pets ? `, ${b.pets} ${b.pets === 1 ? "pet" : "pets"}` : ""}`;
   const site = biz.config.channels[b.channel]!.label;

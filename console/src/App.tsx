@@ -11,7 +11,10 @@ const FAR = "9999-12-31T00:00:00.000Z";
 
 function readRoute(): Route {
   const [tab, conv] = location.hash.replace(/^#\/?/, "").split("/");
-  return { tab: tab === "evals" ? "evals" : "inbox", conv: conv && !conv.startsWith("token=") ? decodeURIComponent(conv) : null };
+  return {
+    tab: tab === "evals" ? "evals" : "inbox",
+    conv: conv && !conv.startsWith("token=") ? decodeURIComponent(conv) : null,
+  };
 }
 
 export function App() {
@@ -83,7 +86,8 @@ export function App() {
 
   const go = (r: Partial<Route>) => {
     const next = { ...route, ...r };
-    location.hash = next.tab === "evals" ? "/evals" : `/inbox${next.conv ? `/${encodeURIComponent(next.conv)}` : ""}`;
+    location.hash =
+      next.tab === "evals" ? "/evals" : `/inbox${next.conv ? `/${encodeURIComponent(next.conv)}` : ""}`;
   };
   const ticks = data.messages.filter((m) => m.direction === "in").map((m) => Date.parse(m.at));
   const span = end - Date.parse(bounds.start);
@@ -104,17 +108,29 @@ export function App() {
       </header>
 
       <nav className="tabs" aria-label="Views">
-        <button className={route.tab === "inbox" ? "on" : ""} aria-current={route.tab === "inbox" ? "page" : undefined} onClick={() => go({ tab: "inbox" })}>
+        <button
+          className={route.tab === "inbox" ? "on" : ""}
+          aria-current={route.tab === "inbox" ? "page" : undefined}
+          onClick={() => go({ tab: "inbox" })}
+        >
           Inbox{waiting > 0 && <span className="count">{waiting}</span>}
         </button>
-        <button className={route.tab === "evals" ? "on" : ""} aria-current={route.tab === "evals" ? "page" : undefined} onClick={() => go({ tab: "evals" })}>
+        <button
+          className={route.tab === "evals" ? "on" : ""}
+          aria-current={route.tab === "evals" ? "page" : undefined}
+          onClick={() => go({ tab: "evals" })}
+        >
           Evals
         </button>
       </nav>
 
       {route.tab === "inbox" && !live && (
         <div className="clock">
-          <button className="play" onClick={() => (now >= end && setClock(Date.parse(bounds.start)), setPlaying(!playing))} aria-label={playing ? "Pause" : "Replay the day"}>
+          <button
+            className="play"
+            onClick={() => (now >= end && setClock(Date.parse(bounds.start)), setPlaying(!playing))}
+            aria-label={playing ? "Pause" : "Replay the day"}
+          >
             {playing ? (
               <svg viewBox="0 0 16 16" aria-hidden>
                 <rect x="3.5" y="3" width="3" height="10" rx="1" />
@@ -133,7 +149,11 @@ export function App() {
           <div className="track">
             <div className="ticks" aria-hidden>
               {ticks.map((x, i) => (
-                <span key={i} className={x <= now ? "past" : ""} style={{ left: `${((x - Date.parse(bounds.start)) / span) * 100}%` }} />
+                <span
+                  key={i}
+                  className={x <= now ? "past" : ""}
+                  style={{ left: `${((x - Date.parse(bounds.start)) / span) * 100}%` }}
+                />
               ))}
             </div>
             <input
@@ -173,9 +193,9 @@ export function App() {
 
       <footer className="foot">
         <p>
-          Sample data: one Saturday in July at {data.business.name}, six holiday rentals in {data.business.town}, Maine. Guests
-          write on WhatsApp and through Airbnb, Booking.com and Vrbo. Phone numbers are in the reserved 555-01xx range and the
-          domain is <code>.example</code>.
+          Sample data: one Saturday in July at {data.business.name}, six holiday rentals in{" "}
+          {data.business.town}, Maine. Guests write on WhatsApp and through Airbnb, Booking.com and Vrbo.
+          Phone numbers are in the reserved 555-01xx range and the domain is <code>.example</code>.
           {data.source === "test-model" &&
             " This copy was produced by the test model, a deterministic rules-based stand-in for Claude, so tokens and cost read zero."}
           {data.source === "recorded" &&

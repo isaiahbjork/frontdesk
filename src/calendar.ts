@@ -28,7 +28,11 @@ export class Calendar {
   /** Every reason the stay can't happen: the house rules, then the calendar. */
   problems(req: StayRequest, today: string): string[] {
     const rules = ruleProblems(this.biz, req, today);
-    if (rules.some((r) => r.startsWith("There is no") || r.startsWith("Dates must") || r.startsWith("Check-out must")))
+    if (
+      rules.some(
+        (r) => r.startsWith("There is no") || r.startsWith("Dates must") || r.startsWith("Check-out must"),
+      )
+    )
       return rules;
     const taken = this.conflicts(req.property, req.check_in, req.check_out).map(
       (b) => `Booked ${shortDate(b.check_in)} to ${shortDate(b.check_out)}.`,

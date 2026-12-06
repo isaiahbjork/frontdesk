@@ -12,7 +12,8 @@ staff: [Maya, Dan]
 channels:
   whatsapp: { label: WhatsApp, quotes: true }
   airbnb: { label: Airbnb, quotes: false, note: Guests book and pay on Airbnb at the price shown there. }
-  booking: { label: Booking.com, quotes: false, note: Guests book and pay on Booking.com at the price shown there. }
+  booking:
+    { label: Booking.com, quotes: false, note: Guests book and pay on Booking.com at the price shown there. }
   vrbo: { label: Vrbo, quotes: false, note: Guests book and pay on Vrbo at the price shown there. }
 
 check_in: "16:00"

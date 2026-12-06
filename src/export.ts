@@ -30,7 +30,10 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
   const messages = desk.inbox.allMessages();
 
   const conversations = desk.inbox.conversations().map((c) => {
-    const b = desk.bookingFor(c, new Date(messages.find((m) => m.conversation_id === c.id)?.at ?? desk.now()));
+    const b = desk.bookingFor(
+      c,
+      new Date(messages.find((m) => m.conversation_id === c.id)?.at ?? desk.now()),
+    );
     return {
       ...c,
       channel_label: biz.config.channels[c.channel]?.label ?? c.channel,
@@ -49,10 +52,19 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
 
   const approvals = await Promise.all(
     desk.ledger.approvals().map(async (a) => {
-      const input = JSON.parse(a.input) as { body: string; quote_id?: string; sources: string[]; intent: string; language: string };
+      const input = JSON.parse(a.input) as {
+        body: string;
+        quote_id?: string;
+        sources: string[];
+        intent: string;
+        language: string;
+      };
       const final = a.final_input ? (JSON.parse(a.final_input) as typeof input) : null;
       const message = desk.inbox.messageForRun(a.run_id);
-      const quote = input.quote_id && message ? (desk.inbox.quote(input.quote_id, message.conversation_id) ?? null) : null;
+      const quote =
+        input.quote_id && message
+          ? (desk.inbox.quote(input.quote_id, message.conversation_id) ?? null)
+          : null;
       const render = (body: string) => (quote ? body.replace("{{quote}}", renderQuote(quote)) : body);
       const blocked = a.status === "pending" ? await desk.blocked(a) : null;
       return {
@@ -84,7 +96,9 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
   const quotes: Record<string, Quote> = {};
   for (const r of runs) for (const q of desk.inbox.quotesForRun(r.id)) quotes[q.id] = q;
 
-  const handbook = Object.fromEntries(biz.handbook.sections.map((s) => [s.id, { title: s.title, text: s.text }]));
+  const handbook = Object.fromEntries(
+    biz.handbook.sections.map((s) => [s.id, { title: s.title, text: s.text }]),
+  );
 
   return {
     agent: "frontdesk",
@@ -108,9 +122,7 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
     runs: runs.map((run) => ({
       ...run,
       message_id: desk.inbox.messageForRun(run.id)?.id ?? run.label,
-      steps: desk.ledger
-        .steps(run.id)
-        .map((s) => ({ ...s, input: parse(s.input), output: parse(s.output) })),
+      steps: desk.ledger.steps(run.id).map((s) => ({ ...s, input: parse(s.input), output: parse(s.output) })),
     })),
     approvals,
     quotes,
@@ -127,11 +139,18 @@ function staleSince(desk: Desk, message: Message, quote: Quote | null): string |
   const candidates = [
     later.find((m) => m.direction === "in")?.at,
     later.find((m) => m.direction === "staff")?.at,
-    desk.inbox.statusLog().find((s) => s.conversation_id === message.conversation_id && s.status === "opted_out" && s.at > message.at)?.at,
+    desk.inbox
+      .statusLog()
+      .find(
+        (s) => s.conversation_id === message.conversation_id && s.status === "opted_out" && s.at > message.at,
+      )?.at,
     quote
       ? desk.inbox
           .arrivals()
-          .filter((b) => b.property === quote.property && b.check_in < quote.check_out && quote.check_in < b.check_out)
+          .filter(
+            (b) =>
+              b.property === quote.property && b.check_in < quote.check_out && quote.check_in < b.check_out,
+          )
           .map((b) => b.arrived_at)
           .find((at) => at > message.at)
       : undefined,

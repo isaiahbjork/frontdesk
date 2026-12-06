@@ -15,5 +15,9 @@ export interface Inbound {
 
 /** Sends an approved reply on the conversation's own channel. */
 export interface Sender {
-  send(conversation: Conversation, text: string, at: Date): Promise<{ channel_message_id: string; status: string }>;
+  send(
+    conversation: Conversation,
+    text: string,
+    at: Date,
+  ): Promise<{ channel_message_id: string; status: string }>;
 }

@@ -14,12 +14,20 @@ export const setZone = (tz: string) => void (zone = tz);
 
 /** "14:05" in the business's time zone. */
 export const hhmm = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
 /** "Sat Jul 11" */
 export const dayLabel = (iso: string) =>
-  new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" }).format(new Date(iso)).replace(",", "");
+  new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" })
+    .format(new Date(iso))
+    .replace(",", "");
 
-export const usd = (n: number | null | undefined) => (!n ? "$0" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(3)}`);
+export const usd = (n: number | null | undefined) =>
+  !n ? "$0" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(3)}`;
 export const num = (n: number | null | undefined) => (n ?? 0).toLocaleString("en-US");
 export const cents = (c: number) => {
   const abs = Math.abs(c);
@@ -27,7 +35,12 @@ export const cents = (c: number) => {
   return c < 0 ? `-${s}` : s;
 };
 
-const CHANNEL: Record<Channel, string> = { whatsapp: "WA", airbnb: "Airbnb", booking: "Booking", vrbo: "Vrbo" };
+const CHANNEL: Record<Channel, string> = {
+  whatsapp: "WA",
+  airbnb: "Airbnb",
+  booking: "Booking",
+  vrbo: "Vrbo",
+};
 export function ChannelTag({ channel }: { channel: Channel }) {
   return <span className={`ch ch-${channel}`}>{CHANNEL[channel]}</span>;
 }
@@ -53,7 +66,8 @@ export function QuoteBlock({ quote }: { quote: Quote }) {
         </span>
       </div>
       <p className="quote-foot">
-        Quote {quote.id} · computed by <code>quote_stay</code> from the rate table; the model never types a price
+        Quote {quote.id} · computed by <code>quote_stay</code> from the rate table; the model never types a
+        price
       </p>
     </div>
   );

@@ -133,7 +133,8 @@ export class Inbox {
   }
 
   conversation(id: string): Conversation {
-    const row = this.db.prepare(`select * from conversations where id = ?`).get(id) as Conversation | undefined;
+    const row = this.db.prepare(`select * from conversations where id = ?`).get(id) as
+      Conversation | undefined;
     if (!row) throw new Error(`No conversation ${id}.`);
     return row;
   }
@@ -146,7 +147,9 @@ export class Inbox {
     this.db
       .prepare(`update conversations set status = ?, status_reason = ?, status_at = ? where id = ?`)
       .run(status, reason, at, id);
-    this.db.prepare(`insert into status_log (conversation_id, status, reason, at) values (?, ?, ?, ?)`).run(id, status, reason, at);
+    this.db
+      .prepare(`insert into status_log (conversation_id, status, reason, at) values (?, ?, ?, ?)`)
+      .run(id, status, reason, at);
   }
 
   /** Every status change, oldest first: who had each conversation when. */
@@ -161,7 +164,9 @@ export class Inbox {
 
   // ---------------------------------------------------------------- messages
   /** Adds a message. Returns false when the channel already delivered it (webhooks can repeat). */
-  addMessage(m: Omit<Message, "by" | "channel_message_id" | "run_id" | "approval_id" | "status"> & Partial<Message>): boolean {
+  addMessage(
+    m: Omit<Message, "by" | "channel_message_id" | "run_id" | "approval_id" | "status"> & Partial<Message>,
+  ): boolean {
     const info = this.db
       .prepare(
         `insert or ignore into messages (id, conversation_id, direction, at, text, by, channel_message_id, run_id, approval_id, status)
@@ -215,7 +220,9 @@ export class Inbox {
 
   lastInbound(conversationId: string): Message | undefined {
     return this.db
-      .prepare(`select * from messages where conversation_id = ? and direction = 'in' order by at desc, rowid desc limit 1`)
+      .prepare(
+        `select * from messages where conversation_id = ? and direction = 'in' order by at desc, rowid desc limit 1`,
+      )
       .get(conversationId) as Message | undefined;
   }
 
@@ -237,9 +244,9 @@ export class Inbox {
   }
 
   quotesForRun(runId: string): Quote[] {
-    return (this.db.prepare(`select quote from quotes where run_id = ?`).all(runId) as Array<{ quote: string }>).map(
-      (r) => JSON.parse(r.quote) as Quote,
-    );
+    return (
+      this.db.prepare(`select quote from quotes where run_id = ?`).all(runId) as Array<{ quote: string }>
+    ).map((r) => JSON.parse(r.quote) as Quote);
   }
 
   // ---------------------------------------------------------------- handoffs
@@ -260,7 +267,9 @@ export class Inbox {
 
   resolveHandoffs(conversationId: string, by: string, at: string): void {
     this.db
-      .prepare(`update handoffs set resolved_at = ?, resolved_by = ? where conversation_id = ? and resolved_at is null`)
+      .prepare(
+        `update handoffs set resolved_at = ?, resolved_by = ? where conversation_id = ? and resolved_at is null`,
+      )
       .run(at, by, conversationId);
   }
 

@@ -39,7 +39,13 @@ const GuestEvent = z.object({
 });
 const DayEvent = z.discriminatedUnion("kind", [
   GuestEvent,
-  z.object({ at: Hhmm, kind: z.literal("staff"), by: z.string(), conversation: z.string(), text: z.string() }),
+  z.object({
+    at: Hhmm,
+    kind: z.literal("staff"),
+    by: z.string(),
+    conversation: z.string(),
+    text: z.string(),
+  }),
   z.object({ at: Hhmm, kind: z.literal("handback"), by: z.string(), conversation: z.string() }),
   z.object({ at: Hhmm, kind: z.literal("booking"), booking: Booking }),
 ]);
@@ -64,7 +70,9 @@ export type Operator = z.infer<typeof Operator>;
 function readYaml<T>(path: string, schema: z.ZodType<T>): T {
   const parsed = schema.safeParse(parseYaml(readFileSync(path, "utf8"), { schema: "core" }));
   if (!parsed.success)
-    throw new Error(`${path}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    throw new Error(
+      `${path}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`,
+    );
   return parsed.data;
 }
 
@@ -79,7 +87,9 @@ export function loadDay(dir: string): DayFile {
       if (ids.has(e.id)) throw new Error(`day.yaml: duplicate message id ${e.id}`);
       ids.add(e.id);
       if (e.channel === "whatsapp" ? !e.from : !e.booking)
-        throw new Error(`day.yaml: ${e.id} needs ${e.channel === "whatsapp" ? "from (a phone number)" : "booking (the channel manager's booking id)"}`);
+        throw new Error(
+          `day.yaml: ${e.id} needs ${e.channel === "whatsapp" ? "from (a phone number)" : "booking (the channel manager's booking id)"}`,
+        );
     }
   }
   return day;
@@ -111,7 +121,13 @@ export function whatsappDelivery(e: GuestEvent, at: Date): { body: string; signa
               metadata: { display_phone_number: "12075550100", phone_number_id: "106540352242922" },
               contacts: [{ profile: { name: e.name ?? wa }, wa_id: wa }],
               messages: [
-                { from: wa, id: `wamid.sample.${e.id}`, timestamp: String(Math.floor(at.getTime() / 1000)), type: "text", text: { body: e.text } },
+                {
+                  from: wa,
+                  id: `wamid.sample.${e.id}`,
+                  timestamp: String(Math.floor(at.getTime() / 1000)),
+                  type: "text",
+                  text: { body: e.text },
+                },
               ],
             },
           },
@@ -125,7 +141,8 @@ export function whatsappDelivery(e: GuestEvent, at: Date): { body: string; signa
 function adapt(desk: Desk, e: GuestEvent, at: Date): Inbound {
   if (e.channel === "whatsapp") {
     const { body, signature } = whatsappDelivery(e, at);
-    if (!verifySignature(body, signature, SAMPLE_APP_SECRET)) throw new Error("Sample webhook signature did not verify.");
+    if (!verifySignature(body, signature, SAMPLE_APP_SECRET))
+      throw new Error("Sample webhook signature did not verify.");
     const [inbound] = parseWebhook(JSON.parse(body)).messages;
     if (!inbound) throw new Error(`Webhook for ${e.id} had no message.`);
     return inbound;
@@ -133,7 +150,16 @@ function adapt(desk: Desk, e: GuestEvent, at: Date): Inbound {
   // A one-message page in the channel manager's shape (GET /bookings/messages).
   const page = {
     success: true,
-    data: [{ id: 900000 + Number(e.id.replace(/\D/g, "")), bookingId: Number(e.booking), time: at.toISOString(), source: "guest", message: e.text, read: false }],
+    data: [
+      {
+        id: 900000 + Number(e.id.replace(/\D/g, "")),
+        bookingId: Number(e.booking),
+        time: at.toISOString(),
+        source: "guest",
+        message: e.text,
+        read: false,
+      },
+    ],
   };
   const all = [...desk.biz.bookings, ...desk.inbox.arrivals()];
   const lookup = (ref: string) => {
@@ -202,7 +228,9 @@ export async function runDay(desk: Desk, day: DayFile, opts: DayOptions): Promis
       const openTape = () => {
         if (opts.mode === "replay") {
           if (!path || !existsSync(path))
-            throw new Error(`No tape for ${e.id} at ${path}. Record the day again (npm run record) or replay a different folder.`);
+            throw new Error(
+              `No tape for ${e.id} at ${path}. Record the day again (npm run record) or replay a different folder.`,
+            );
           tape = replayTape(path);
           modelId = (tape.meta?.model as string | undefined) ?? modelId;
         } else if (path) {
@@ -245,7 +273,10 @@ export async function runDay(desk: Desk, day: DayFile, opts: DayOptions): Promis
           at: decideAt,
           apply: async () => {
             const approval = desk.ledger.approvals({ runId: result.run.id }).find((a) => a.step === d.step);
-            if (!approval) throw new Error(`The tape for ${e.id} has a decision for step ${d.step}, but nothing was queued there.`);
+            if (!approval)
+              throw new Error(
+                `The tape for ${e.id} has a decision for step ${d.step}, but nothing was queued there.`,
+              );
             await desk.decide(approval.id, d, t);
             summary.decided++;
             t.close();
@@ -266,14 +297,21 @@ export async function runDay(desk: Desk, day: DayFile, opts: DayOptions): Promis
               rule && "reject" in rule
                 ? { action: "reject" as const, by, note: rule.reject }
                 : rule && "append" in rule
-                  ? { action: "approve" as const, by, input: { body: appendBeforeSignOff(input.body, rule.append) } }
+                  ? {
+                      action: "approve" as const,
+                      by,
+                      input: { body: appendBeforeSignOff(input.body, rule.append) },
+                    }
                   : { action: "approve" as const, by };
             try {
               await desk.decide(approvalId, decision, t);
               summary.decided++;
             } catch (error) {
               // A draft that went stale before the operator got to it stays in the queue, as it would for a person.
-              opts.onMessage?.(e.id, `        ${e.id}  not approved: ${error instanceof Error ? error.message : error}`);
+              opts.onMessage?.(
+                e.id,
+                `        ${e.id}  not approved: ${error instanceof Error ? error.message : error}`,
+              );
             }
             t.close();
           },

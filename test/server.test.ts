@@ -9,7 +9,11 @@ import { serveDesk } from "../src/server.ts";
 import { createTestModel, TEST_MODEL } from "../src/test-model.ts";
 
 const biz = new Business(join(import.meta.dirname, "../sample"));
-const desk = new Desk({ dir: mkdtempSync(join(tmpdir(), "frontdesk-server-")), biz, now: () => new Date("2026-07-11T12:00:00Z") });
+const desk = new Desk({
+  dir: mkdtempSync(join(tmpdir(), "frontdesk-server-")),
+  biz,
+  now: () => new Date("2026-07-11T12:00:00Z"),
+});
 const port = 41000 + Math.floor(Math.random() * 7000);
 const server = serveDesk({
   desk,
@@ -42,7 +46,15 @@ const body = (wamid: string, text: string) =>
               messaging_product: "whatsapp",
               metadata: { display_phone_number: "12075550100", phone_number_id: "1" },
               contacts: [{ profile: { name: "Priya Raman" }, wa_id: "12075550134" }],
-              messages: [{ from: "12075550134", id: wamid, timestamp: "1783771080", type: "text", text: { body: text } }],
+              messages: [
+                {
+                  from: "12075550134",
+                  id: wamid,
+                  timestamp: "1783771080",
+                  type: "text",
+                  text: { body: text },
+                },
+              ],
             },
           },
         ],
@@ -50,13 +62,22 @@ const body = (wamid: string, text: string) =>
     ],
   });
 const post = (raw: string, signature = sign(raw, "app-secret")) =>
-  fetch(url("/webhooks/whatsapp"), { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": signature }, body: raw });
+  fetch(url("/webhooks/whatsapp"), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-hub-signature-256": signature },
+    body: raw,
+  });
 
 describe("the WhatsApp webhook", () => {
   it("answers Meta's handshake with the challenge, and 403 with a wrong token", async () => {
-    const ok = await fetch(url("/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=8812"));
+    const ok = await fetch(
+      url("/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=8812"),
+    );
     expect([ok.status, await ok.text()]).toEqual([200, "8812"]);
-    expect((await fetch(url("/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=1"))).status).toBe(403);
+    expect(
+      (await fetch(url("/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=1")))
+        .status,
+    ).toBe(403);
   });
 
   it("refuses a body whose signature doesn't match", async () => {
@@ -66,7 +87,10 @@ describe("the WhatsApp webhook", () => {
   });
 
   it("stores a signed message, answers 200 at once, drafts in the background, and drops a redelivery", async () => {
-    const raw = body("wamid.priya.1", "Is Dune Cottage free Jul 17 to Jul 20? 4 adults and our dog. How much?");
+    const raw = body(
+      "wamid.priya.1",
+      "Is Dune Cottage free Jul 17 to Jul 20? 4 adults and our dog. How much?",
+    );
     const first = await post(raw);
     expect(await first.json()).toEqual({ received: 1, new: 1, statuses: 0, skipped: 0 });
     expect(await (await post(raw)).json()).toEqual({ received: 1, new: 0, statuses: 0, skipped: 0 });
@@ -80,7 +104,9 @@ describe("the console API", () => {
 
   it("needs the bearer token", async () => {
     expect((await fetch(url("/data/day.json"))).status).toBe(401);
-    const day = (await (await fetch(url("/data/day.json"), { headers: auth })).json()) as { conversations: Array<{ guest: string }> };
+    const day = (await (await fetch(url("/data/day.json"), { headers: auth })).json()) as {
+      conversations: Array<{ guest: string }>;
+    };
     expect(day.conversations.map((c) => c.guest)).toEqual(["Priya Raman"]);
   });
 
@@ -101,8 +127,18 @@ describe("the console API", () => {
 
   it("lets a person take a conversation over and hand it back", async () => {
     const post = (path: string) =>
-      fetch(url(path), { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ by: "Dan" }) });
-    expect(((await (await post("/api/conversations/wa:12075550134/takeover")).json()) as { status: string }).status).toBe("with_staff");
-    expect(((await (await post("/api/conversations/wa:12075550134/handback")).json()) as { status: string }).status).toBe("ai");
+      fetch(url(path), {
+        method: "POST",
+        headers: { ...auth, "content-type": "application/json" },
+        body: JSON.stringify({ by: "Dan" }),
+      });
+    expect(
+      ((await (await post("/api/conversations/wa:12075550134/takeover")).json()) as { status: string })
+        .status,
+    ).toBe("with_staff");
+    expect(
+      ((await (await post("/api/conversations/wa:12075550134/handback")).json()) as { status: string })
+        .status,
+    ).toBe("ai");
   });
 });

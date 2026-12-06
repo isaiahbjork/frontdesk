@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Beds24Client, sendBody, toInbound } from "../src/channels/beds24.ts";
 import { OutboxSender } from "../src/channels/outbox.ts";
-import { parseWebhook, sign, verifyChallenge, verifySignature, WhatsAppSender, windowClosesAt } from "../src/channels/whatsapp.ts";
+import {
+  parseWebhook,
+  sign,
+  verifyChallenge,
+  verifySignature,
+  WhatsAppSender,
+  windowClosesAt,
+} from "../src/channels/whatsapp.ts";
 import type { Conversation } from "../src/inbox.ts";
 
 /** A webhook body in the shape of Meta's documented examples (not captured from a live number). */
@@ -64,10 +71,34 @@ describe("WhatsApp webhook", () => {
   it("turns text, captions and button replies into guest messages, and skips reactions", () => {
     const parsed = parseWebhook(
       webhook([
-        { from: "12075550134", id: "wamid.A", timestamp: "1783771080", type: "text", text: { body: "Is Dune free?" } },
-        { from: "12075550134", id: "wamid.B", timestamp: "1783771090", type: "image", image: { id: "m1", caption: "the stove" } },
-        { from: "12075550134", id: "wamid.C", timestamp: "1783771100", type: "reaction", reaction: { message_id: "wamid.X", emoji: "👍" } },
-        { from: "12075550134", id: "wamid.D", timestamp: "1783771110", type: "button", button: { text: "Yes, book it" } },
+        {
+          from: "12075550134",
+          id: "wamid.A",
+          timestamp: "1783771080",
+          type: "text",
+          text: { body: "Is Dune free?" },
+        },
+        {
+          from: "12075550134",
+          id: "wamid.B",
+          timestamp: "1783771090",
+          type: "image",
+          image: { id: "m1", caption: "the stove" },
+        },
+        {
+          from: "12075550134",
+          id: "wamid.C",
+          timestamp: "1783771100",
+          type: "reaction",
+          reaction: { message_id: "wamid.X", emoji: "👍" },
+        },
+        {
+          from: "12075550134",
+          id: "wamid.D",
+          timestamp: "1783771110",
+          type: "button",
+          button: { text: "Yes, book it" },
+        },
       ]),
     );
     expect(parsed.messages.map((m) => [m.channel_message_id, m.text, m.name])).toEqual([
@@ -85,7 +116,13 @@ describe("WhatsApp webhook", () => {
         [],
         [
           { id: "wamid.out1", status: "read", timestamp: "1783771200", recipient_id: "12075550134" },
-          { id: "wamid.out2", status: "failed", timestamp: "1783771200", recipient_id: "12075550134", errors: [{ code: 131047, title: "Re-engagement message" }] },
+          {
+            id: "wamid.out2",
+            status: "failed",
+            timestamp: "1783771200",
+            recipient_id: "12075550134",
+            errors: [{ code: 131047, title: "Re-engagement message" }],
+          },
         ],
       ),
     );
@@ -110,37 +147,74 @@ describe("WhatsApp webhook", () => {
       phoneNumberId: "106540352242922",
       fetch: async (url, init) => {
         calls.push({ url: String(url), body: JSON.parse(String(init!.body)) });
-        return new Response(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: "wamid.sent" }] }));
+        return new Response(
+          JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: "wamid.sent" }] }),
+        );
       },
     });
-    expect(await ok.send(conv("whatsapp", "12075550134"), "Hi Priya")).toEqual({ channel_message_id: "wamid.sent", status: "sent" });
+    expect(await ok.send(conv("whatsapp", "12075550134"), "Hi Priya")).toEqual({
+      channel_message_id: "wamid.sent",
+      status: "sent",
+    });
     expect(calls[0]).toEqual({
       url: "https://graph.facebook.com/v23.0/106540352242922/messages",
-      body: { messaging_product: "whatsapp", recipient_type: "individual", to: "12075550134", type: "text", text: { preview_url: false, body: "Hi Priya" } },
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: "12075550134",
+        type: "text",
+        text: { preview_url: false, body: "Hi Priya" },
+      },
     });
 
     const closed = new WhatsAppSender({
       token: "t",
       phoneNumberId: "1",
-      fetch: async () => new Response(JSON.stringify({ error: { code: 131047, message: "Re-engagement message" } }), { status: 400 }),
+      fetch: async () =>
+        new Response(JSON.stringify({ error: { code: 131047, message: "Re-engagement message" } }), {
+          status: 400,
+        }),
     });
-    await expect(closed.send(conv("whatsapp", "12075550134"), "late")).rejects.toThrow("WhatsApp send failed (400, code 131047)");
+    await expect(closed.send(conv("whatsapp", "12075550134"), "late")).rejects.toThrow(
+      "WhatsApp send failed (400, code 131047)",
+    );
   });
 });
 
 describe("channel manager (Beds24-shaped messages)", () => {
   const lookup = (ref: string) =>
-    ({ "77012295": { channel: "airbnb" as const, guest: "Lena Ortiz" }, "77014401": { channel: "booking" as const, guest: "Henrik Dahl" } })[ref];
+    ({
+      "77012295": { channel: "airbnb" as const, guest: "Lena Ortiz" },
+      "77014401": { channel: "booking" as const, guest: "Henrik Dahl" },
+    })[ref];
 
   it("keeps guest messages only, maps the booking to its site, drops ones already seen, oldest first", () => {
     const page = {
       success: true,
       data: [
-        { id: 3, bookingId: 77012295, time: "2026-07-11T12:05:00Z", source: "guest", message: "Can we get something back?" },
+        {
+          id: 3,
+          bookingId: 77012295,
+          time: "2026-07-11T12:05:00Z",
+          source: "guest",
+          message: "Can we get something back?",
+        },
         { id: 2, bookingId: 77012295, time: "2026-07-11T11:00:00Z", source: "host", message: "Welcome!" },
         { id: 1, bookingId: 77014401, time: "2026-07-11T11:12:00Z", source: "guest", message: "Guten Tag!" },
-        { id: 4, bookingId: 77012295, time: "2026-07-11T12:06:00Z", source: "system", message: "Booking modified" },
-        { id: 5, bookingId: 99999999, time: "2026-07-11T12:07:00Z", source: "guest", message: "Unknown booking" },
+        {
+          id: 4,
+          bookingId: 77012295,
+          time: "2026-07-11T12:06:00Z",
+          source: "system",
+          message: "Booking modified",
+        },
+        {
+          id: 5,
+          bookingId: 99999999,
+          time: "2026-07-11T12:07:00Z",
+          source: "guest",
+          message: "Unknown booking",
+        },
         { id: 6, bookingId: 77014401, time: "2026-07-11T10:00:00Z", source: "guest", message: "seen before" },
       ],
     };
@@ -162,15 +236,29 @@ describe("channel manager (Beds24-shaped messages)", () => {
         return new Response(
           JSON.stringify({
             success: true,
-            data: [{ id: urls.length, bookingId: 77012295, time: "2026-07-11T12:00:00Z", source: "guest", message: `page ${urls.length}` }],
-            pages: { nextPageExists: first, nextPageLink: first ? "https://beds24.com/api/v2/bookings/messages?page=2" : null },
+            data: [
+              {
+                id: urls.length,
+                bookingId: 77012295,
+                time: "2026-07-11T12:00:00Z",
+                source: "guest",
+                message: `page ${urls.length}`,
+              },
+            ],
+            pages: {
+              nextPageExists: first,
+              nextPageLink: first ? "https://beds24.com/api/v2/bookings/messages?page=2" : null,
+            },
           }),
         );
       },
     });
     const all = await client.poll(1);
     expect(all.data.map((m) => m.message)).toEqual(["page 1", "page 2"]);
-    expect(urls).toEqual(["https://beds24.com/api/v2/bookings/messages?maxAge=1", "https://beds24.com/api/v2/bookings/messages?page=2"]);
+    expect(urls).toEqual([
+      "https://beds24.com/api/v2/bookings/messages?maxAge=1",
+      "https://beds24.com/api/v2/bookings/messages?page=2",
+    ]);
   });
 });
 
@@ -181,12 +269,20 @@ describe("the local outbox", () => {
     const at = new Date("2026-07-11T12:02:00Z");
     const a = await sender.send(conv("whatsapp", "12075550134"), "Hi Priya", at);
     const b = await sender.send(conv("airbnb", "77012295"), "Hi Lena", at);
-    expect(a.channel_message_id).toBe((await sender.send(conv("whatsapp", "12075550134"), "Hi Priya", at)).channel_message_id);
+    expect(a.channel_message_id).toBe(
+      (await sender.send(conv("whatsapp", "12075550134"), "Hi Priya", at)).channel_message_id,
+    );
     const files = readdirSync(dir).sort();
     expect(files).toHaveLength(2);
     const wa = JSON.parse(readFileSync(join(dir, `${a.channel_message_id}.json`), "utf8"));
-    expect(wa).toMatchObject({ endpoint: "POST /{phone-number-id}/messages", body: { to: "12075550134", text: { body: "Hi Priya" } } });
+    expect(wa).toMatchObject({
+      endpoint: "POST /{phone-number-id}/messages",
+      body: { to: "12075550134", text: { body: "Hi Priya" } },
+    });
     const cm = JSON.parse(readFileSync(join(dir, `${b.channel_message_id}.json`), "utf8"));
-    expect(cm).toMatchObject({ endpoint: "POST /bookings/messages", body: [{ bookingId: 77012295, message: "Hi Lena" }] });
+    expect(cm).toMatchObject({
+      endpoint: "POST /bookings/messages",
+      body: [{ bookingId: 77012295, message: "Hi Lena" }],
+    });
   });
 });

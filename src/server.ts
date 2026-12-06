@@ -61,7 +61,10 @@ export function webhookApp(
     try {
       parsed = parseWebhook(JSON.parse(raw));
     } catch (error) {
-      return c.text(`Not a WhatsApp webhook: ${error instanceof Error ? error.message.slice(0, 200) : error}`, 400);
+      return c.text(
+        `Not a WhatsApp webhook: ${error instanceof Error ? error.message.slice(0, 200) : error}`,
+        400,
+      );
     }
     for (const s of parsed.statuses) desk.inbox.setDelivery(s.channel_message_id, s.status);
     let fresh = 0;
@@ -72,7 +75,12 @@ export function webhookApp(
       fresh++;
       answer(message);
     }
-    return c.json({ received: parsed.messages.length, new: fresh, statuses: parsed.statuses.length, skipped: parsed.skipped.length });
+    return c.json({
+      received: parsed.messages.length,
+      new: fresh,
+      statuses: parsed.statuses.length,
+      skipped: parsed.skipped.length,
+    });
   });
 
   return app;
@@ -80,7 +88,12 @@ export function webhookApp(
 
 const ByWhom = z.object({ by: z.string().trim().min(1, "say who (by)").max(80) });
 
-export function serveDesk(opts: ServeOptions): { url: string; token: string; close(): void; idle(): Promise<void> } {
+export function serveDesk(opts: ServeOptions): {
+  url: string;
+  token: string;
+  close(): void;
+  idle(): Promise<void>;
+} {
   const { desk } = opts;
 
   // One run at a time, in arrival order: a guest's second message is answered after their first.
@@ -92,10 +105,15 @@ export function serveDesk(opts: ServeOptions): { url: string; token: string; clo
           model: opts.model,
           modelId: opts.modelId,
           mode: opts.mode,
-          tape: () => recordTape(join(desk.dir, "tapes", `${message.id}.jsonl`), `frontdesk ${message.id}`, { model: opts.modelId }),
+          tape: () =>
+            recordTape(join(desk.dir, "tapes", `${message.id}.jsonl`), `frontdesk ${message.id}`, {
+              model: opts.modelId,
+            }),
         });
       })
-      .catch((error: unknown) => console.error(`Answering ${message.id} failed: ${error instanceof Error ? error.message : error}`));
+      .catch((error: unknown) =>
+        console.error(`Answering ${message.id} failed: ${error instanceof Error ? error.message : error}`),
+      );
   };
 
   const hooks = webhookApp(opts, answer);
@@ -129,7 +147,8 @@ export function serveDesk(opts: ServeOptions): { url: string; token: string; clo
   const server = serve({
     port: opts.port,
     hostname: "127.0.0.1",
-    fetch: (req) => (new URL(req.url).pathname.startsWith("/webhooks/") ? hooks.fetch(req) : consoleApp.fetch(req)),
+    fetch: (req) =>
+      new URL(req.url).pathname.startsWith("/webhooks/") ? hooks.fetch(req) : consoleApp.fetch(req),
   });
   return { url: `http://127.0.0.1:${opts.port}`, token, close: () => server.close(), idle: () => chain };
 }

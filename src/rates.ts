@@ -42,7 +42,12 @@ export const nightsOf = (check_in: string, check_out: string): string[] =>
   Array.from({ length: Math.max(0, daysBetween(check_in, check_out)) }, (_, i) => addDays(check_in, i));
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
-const DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+const DAY = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 /** "Fri, Jul 17" -> "Fri Jul 17" */
 export const shortDate = (iso: string): string => DAY.format(new Date(`${iso}T12:00:00Z`)).replace(",", "");
 
@@ -92,7 +97,11 @@ export function ruleProblems(biz: Business, req: StayRequest, today: string): st
 }
 
 const seasonName = (s: Season) =>
-  s === "high" ? "July and August" : s === "shoulder" ? "June, September and early October" : "the off-season";
+  s === "high"
+    ? "July and August"
+    : s === "shoulder"
+      ? "June, September and early October"
+      : "the off-season";
 
 // ---------------------------------------------------------------- the quote
 export function priceStay(biz: Business, req: StayRequest): Quote {
@@ -150,7 +159,8 @@ export function priceStay(biz: Business, req: StayRequest): Quote {
   return { id, ...req, name: p.name, nights: nights.length, lines, total_cents: total };
 }
 
-const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const listOf = (xs: string[]) =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 
 export const money = (cents: number): string => {
   const sign = cents < 0 ? "-" : "";

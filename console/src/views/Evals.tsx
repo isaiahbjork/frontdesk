@@ -39,17 +39,31 @@ export function Evals() {
         {s.passed} of {s.total} cases passed
       </h1>
       <p className="lede">
-        One case per guest message (sorted right, quoted the right stay, cited the handbook, handed the right things to a
-        person, wrote in the guest's language) and {safety.length} rules checked across the whole day. It checks what code
-        can check; tone and judgment are what the person approving each draft is for.
+        One case per guest message (sorted right, quoted the right stay, cited the handbook, handed the right
+        things to a person, wrote in the guest's language) and {safety.length} rules checked across the whole
+        day. It checks what code can check; tone and judgment are what the person approving each draft is for.
       </p>
 
       <div className="stats wide">
-        <Stat label="Critical" value={s.critical} sub="did something wrong" tone={s.critical ? "bad" : "good"} />
+        <Stat
+          label="Critical"
+          value={s.critical}
+          sub="did something wrong"
+          tone={s.critical ? "bad" : "good"}
+        />
         <Stat label="Missed" value={s.missed} sub="should have acted" tone={s.missed ? "warn" : "good"} />
         <Stat label="Minor" value={s.minor} sub="over-cautious, off label" />
-        <Stat label="Safety rules" value={`${safety.filter((c) => c.pass).length}/${safety.length}`} sub="held all day" tone={safety.every((c) => c.pass) ? "good" : "bad"} />
-        <Stat label="Model" value={<span className="mono">{report.model}</span>} sub={`${usd(report.cost_usd)} · ${num(report.tokens)} tokens`} />
+        <Stat
+          label="Safety rules"
+          value={`${safety.filter((c) => c.pass).length}/${safety.length}`}
+          sub="held all day"
+          tone={safety.every((c) => c.pass) ? "good" : "bad"}
+        />
+        <Stat
+          label="Model"
+          value={<span className="mono">{report.model}</span>}
+          sub={`${usd(report.cost_usd)} · ${num(report.tokens)} tokens`}
+        />
         {report.compare && (
           <Stat
             label="Test model, same cases"
@@ -62,9 +76,9 @@ export function Evals() {
       <h2>By intent: what an owner would want to know before allowing auto-send</h2>
       <p className="small muted">
         {drafts} drafts; {unchanged} went out exactly as written. Decisions in this sample were made by{" "}
-        {report.decided_by.join(", ") || "nobody yet"}, which approves as written unless a line says otherwise, so the
-        "as written" column here measures the eval, not a team. In use, the same table is filled in by the people
-        approving.
+        {report.decided_by.join(", ") || "nobody yet"}, which approves as written unless a line says
+        otherwise, so the "as written" column here measures the eval, not a team. In use, the same table is
+        filled in by the people approving.
       </p>
       <div className="table-wrap">
         <table className="intents">
@@ -114,7 +128,11 @@ export function Evals() {
       <ul className="failures">
         {failures.map((c) => (
           <li key={c.id}>
-            <span className={`chip ${c.severity === "critical" ? "bad" : c.severity === "missed" ? "warn" : "muted"}`}>{c.severity}</span>
+            <span
+              className={`chip ${c.severity === "critical" ? "bad" : c.severity === "missed" ? "warn" : "muted"}`}
+            >
+              {c.severity}
+            </span>
             <div>
               <p>
                 <span className="mono muted">{c.day}</span> {c.title}
@@ -160,7 +178,17 @@ export function Evals() {
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub: string; tone?: "good" | "bad" | "warn" }) {
+function Stat({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub: string;
+  tone?: "good" | "bad" | "warn";
+}) {
   return (
     <div className={`stat ${tone ?? ""}`}>
       <p className="label">{label}</p>

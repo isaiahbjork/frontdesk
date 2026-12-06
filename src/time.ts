@@ -13,17 +13,29 @@ export function zonedInstant(day: string, hhmm: string, timeZone: string): Date 
     minute: "2-digit",
   }).formatToParts(guess);
   const get = (t: string) => parts.find((p) => p.type === t)!.value;
-  const asIfUtc = Date.parse(`${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:00Z`);
+  const asIfUtc = Date.parse(
+    `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:00Z`,
+  );
   return new Date(guess.getTime() - (asIfUtc - guess.getTime()));
 }
 
 /** The local calendar date (YYYY-MM-DD) of an instant. */
 export function localDate(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at);
 }
 
 export function localTime(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(at);
 }
 
 /** "Saturday, July 11, 2026, 07:58" */

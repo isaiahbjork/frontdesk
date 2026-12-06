@@ -4,7 +4,10 @@ import type { ConsoleData, EvalReport } from "./types.ts";
 
 async function get<T>(path: string): Promise<T> {
   const token = serverToken();
-  const r = await fetch(`./data/${path}`, token ? { headers: { authorization: `Bearer ${token}` } } : undefined);
+  const r = await fetch(
+    `./data/${path}`,
+    token ? { headers: { authorization: `Bearer ${token}` } } : undefined,
+  );
   if (!r.ok) throw new Error(`${path}: ${r.status} ${r.statusText}`);
   return (await r.json()) as T;
 }
@@ -54,8 +57,18 @@ async function post(path: string, body: unknown): Promise<unknown> {
   return json;
 }
 
-export const sendDecision = (id: string, d: { action: "approve" | "reject"; by: string; body?: string; note?: string }) =>
-  post(`approvals/${id}`, { action: d.action, by: d.by, note: d.note, ...(d.body ? { input: { body: d.body } } : {}) });
+export const sendDecision = (
+  id: string,
+  d: { action: "approve" | "reject"; by: string; body?: string; note?: string },
+) =>
+  post(`approvals/${id}`, {
+    action: d.action,
+    by: d.by,
+    note: d.note,
+    ...(d.body ? { input: { body: d.body } } : {}),
+  });
 
-export const takeOver = (conversationId: string, by: string) => post(`conversations/${encodeURIComponent(conversationId)}/takeover`, { by });
-export const handBack = (conversationId: string, by: string) => post(`conversations/${encodeURIComponent(conversationId)}/handback`, { by });
+export const takeOver = (conversationId: string, by: string) =>
+  post(`conversations/${encodeURIComponent(conversationId)}/takeover`, { by });
+export const handBack = (conversationId: string, by: string) =>
+  post(`conversations/${encodeURIComponent(conversationId)}/handback`, { by });

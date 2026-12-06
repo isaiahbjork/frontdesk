@@ -70,7 +70,10 @@ export class Desk {
   }
 
   /** Stores a guest message. Returns null for a message the channel already delivered once. */
-  ingest(inbound: Inbound, id = stableId("msg", inbound.channel, inbound.channel_message_id)): Message | null {
+  ingest(
+    inbound: Inbound,
+    id = stableId("msg", inbound.channel, inbound.channel_message_id),
+  ): Message | null {
     const handle = inbound.from;
     const booking = this.bookingFor({ channel: inbound.channel, handle }, inbound.at);
     const conv = this.inbox.ensureConversation({
@@ -118,7 +121,9 @@ export class Desk {
     const conv = this.inbox.conversation(message.conversation_id);
     if (isOptOut(message.text)) return "Opt-out (STOP): the conversation is closed to the assistant.";
     if (conv.status === "opted_out")
-      return isOptIn(message.text) ? "Opt-in (START): the guest can be answered again." : "The guest opted out; nothing is drafted.";
+      return isOptIn(message.text)
+        ? "Opt-in (START): the guest can be answered again."
+        : "The guest opted out; nothing is drafted.";
     if (conv.status === "with_staff")
       return `A person has this conversation (${conv.status_reason ?? "taken over"}); nothing is drafted.`;
     return null;
@@ -138,15 +143,28 @@ export class Desk {
     const skipped = this.skipReason(message);
     if (isOptOut(message.text) && conv.status !== "opted_out") {
       this.inbox.setStatus(conv.id, "opted_out", "The guest sent STOP", at);
-      this.note(conv.id, at, `${conv.guest} opted out. Nothing more will be drafted or sent unless they write START.`);
+      this.note(
+        conv.id,
+        at,
+        `${conv.guest} opted out. Nothing more will be drafted or sent unless they write START.`,
+      );
     } else if (conv.status === "opted_out" && isOptIn(message.text)) {
       this.inbox.setStatus(conv.id, "ai", "The guest sent START", at);
     }
     if (skipped) {
-      const runId = this.ledger.startRun({ agent: "frontdesk", label: message.id, mode: opts.mode, model: "none" });
+      const runId = this.ledger.startRun({
+        agent: "frontdesk",
+        label: message.id,
+        mode: opts.mode,
+        model: "none",
+      });
       this.ledger.addStep(runId, { kind: "note", name: "no_run", status: "skipped", reason: skipped });
       this.inbox.setRun(message.id, runId);
-      return { run: this.ledger.finishRun(runId, { status: "completed", summary: skipped }), approvals: [], skipped };
+      return {
+        run: this.ledger.finishRun(runId, { status: "completed", summary: skipped }),
+        approvals: [],
+        skipped,
+      };
     }
 
     const agent = this.agent(opts.modelId);
@@ -205,9 +223,17 @@ export class Desk {
   /** A team member answered the guest themselves (from their phone, say). The assistant stops drafting there. */
   staffReply(conversationId: string, by: string, text: string, at = this.now()): void {
     const iso = at.toISOString();
-    this.inbox.addMessage({ id: stableId("staff", conversationId, iso, text), conversation_id: conversationId, direction: "staff", at: iso, text, by });
+    this.inbox.addMessage({
+      id: stableId("staff", conversationId, iso, text),
+      conversation_id: conversationId,
+      direction: "staff",
+      at: iso,
+      text,
+      by,
+    });
     const conv = this.inbox.conversation(conversationId);
-    if (conv.status === "ai") this.inbox.setStatus(conversationId, "with_staff", `${by} replied directly`, iso);
+    if (conv.status === "ai")
+      this.inbox.setStatus(conversationId, "with_staff", `${by} replied directly`, iso);
   }
 
   /** A person takes the conversation from the console, to answer from their own phone. */
@@ -216,14 +242,19 @@ export class Desk {
     const conv = this.inbox.conversation(conversationId);
     if (conv.status !== "ai") return;
     this.inbox.setStatus(conversationId, "with_staff", `${by} took over`, iso);
-    this.note(conversationId, iso, `${by} took over the conversation. The assistant stops drafting here until it is handed back.`);
+    this.note(
+      conversationId,
+      iso,
+      `${by} took over the conversation. The assistant stops drafting here until it is handed back.`,
+    );
   }
 
   /** A person hands the conversation back to the assistant and closes its open handoffs. */
   handBack(conversationId: string, by: string, at = this.now()): void {
     const iso = at.toISOString();
     const conv = this.inbox.conversation(conversationId);
-    if (conv.status !== "with_staff") throw new Error(`${conversationId} is ${conv.status}, not with a person.`);
+    if (conv.status !== "with_staff")
+      throw new Error(`${conversationId} is ${conv.status}, not with a person.`);
     this.inbox.resolveHandoffs(conversationId, by, iso);
     this.inbox.setStatus(conversationId, "ai", `Handed back by ${by}`, iso);
     this.note(conversationId, iso, `${by} handed the conversation back to the assistant.`);
@@ -235,7 +266,13 @@ export class Desk {
   }
 
   private note(conversationId: string, at: string, text: string): void {
-    this.inbox.addMessage({ id: stableId("note", conversationId, at, text), conversation_id: conversationId, direction: "note", at, text });
+    this.inbox.addMessage({
+      id: stableId("note", conversationId, at, text),
+      conversation_id: conversationId,
+      direction: "note",
+      at,
+      text,
+    });
   }
 
   runFor(messageId: string): Run | undefined {

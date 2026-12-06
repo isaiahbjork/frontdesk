@@ -19,7 +19,12 @@ export class OutboxSender implements Sender {
   }
 
   async send(conversation: Conversation, text: string, at: Date) {
-    const id = stableId(conversation.channel === "whatsapp" ? "wamid.out" : "cm-out", conversation.id, text, at.toISOString());
+    const id = stableId(
+      conversation.channel === "whatsapp" ? "wamid.out" : "cm-out",
+      conversation.id,
+      text,
+      at.toISOString(),
+    );
     const request =
       conversation.channel === "whatsapp"
         ? { endpoint: "POST /{phone-number-id}/messages", body: textPayload(conversation.handle, text) }

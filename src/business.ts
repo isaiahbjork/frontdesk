@@ -51,7 +51,11 @@ export const BusinessConfig = z.object({
     seasons: z.array(z.object({ name: z.enum(["shoulder", "high"]), from: MonthDay, to: MonthDay })),
     holiday_nights: z.array(IsoDate),
     discounts: z.array(
-      z.object({ min_nights: z.number().int().positive(), percent: z.number().min(0).max(100), label: z.string() }),
+      z.object({
+        min_nights: z.number().int().positive(),
+        percent: z.number().min(0).max(100),
+        label: z.string(),
+      }),
     ),
     pet_fee: z.object({ per_pet: Money, max_pets: z.number().int().nonnegative() }),
     tax: z.object({ label: z.string(), percent: z.number().min(0).max(100) }),

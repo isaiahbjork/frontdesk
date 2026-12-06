@@ -1,4 +1,12 @@
-import type { Approval, ConsoleData, ConvStatus, Conversation, LocalDecision, Message, Run } from "./types.ts";
+import type {
+  Approval,
+  ConsoleData,
+  ConvStatus,
+  Conversation,
+  LocalDecision,
+  Message,
+  Run,
+} from "./types.ts";
 
 /**
  * The inbox as it stood at one moment of the recorded day. Everything in the data carries a time,
@@ -31,7 +39,12 @@ export function dayBounds(data: ConsoleData): { start: string; end: string } {
   return { start: new Date(Date.parse(start) - 15 * 60_000).toISOString(), end };
 }
 
-export function draftState(a: Approval, t: string, local: Record<string, LocalDecision>, atEnd: boolean): DraftState {
+export function draftState(
+  a: Approval,
+  t: string,
+  local: Record<string, LocalDecision>,
+  atEnd: boolean,
+): DraftState {
   if (a.decided_at && a.decided_at <= t && (a.status === "approved" || a.status === "rejected")) {
     return a.status === "approved"
       ? { kind: "approved", by: a.decided_by ?? "someone", at: a.decided_at, edited: !!a.final_rendered }
@@ -46,7 +59,12 @@ export function draftState(a: Approval, t: string, local: Record<string, LocalDe
   return { kind: "waiting", blocked };
 }
 
-export function inboxAt(data: ConsoleData, t: string, local: Record<string, LocalDecision>, atEnd: boolean): ConvView[] {
+export function inboxAt(
+  data: ConsoleData,
+  t: string,
+  local: Record<string, LocalDecision>,
+  atEnd: boolean,
+): ConvView[] {
   const views: ConvView[] = [];
   for (const conv of data.conversations) {
     const messages = data.messages.filter((m) => m.conversation_id === conv.id && m.at <= t);

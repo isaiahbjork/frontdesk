@@ -11,7 +11,10 @@ import type { Inbound, Sender } from "./types.ts";
 
 // ---------------------------------------------------------------- webhook: GET verification
 /** Meta's subscription handshake. Returns the challenge to echo back, or null to answer 403. */
-export function verifyChallenge(query: Record<string, string | undefined>, verifyToken: string): string | null {
+export function verifyChallenge(
+  query: Record<string, string | undefined>,
+  verifyToken: string,
+): string | null {
   const ok = query["hub.mode"] === "subscribe" && query["hub.verify_token"] === verifyToken;
   return ok ? (query["hub.challenge"] ?? null) : null;
 }
@@ -23,7 +26,11 @@ export function sign(rawBody: string | Buffer, appSecret: string): string {
 }
 
 /** Checks the signature over the exact bytes received. Parse the JSON only after this passes. */
-export function verifySignature(rawBody: string | Buffer, header: string | undefined, appSecret: string): boolean {
+export function verifySignature(
+  rawBody: string | Buffer,
+  header: string | undefined,
+  appSecret: string,
+): boolean {
   if (!header?.startsWith("sha256=")) return false;
   const want = Buffer.from(sign(rawBody, appSecret));
   const given = Buffer.from(header);
@@ -39,17 +46,26 @@ const Message = z
     type: z.string(),
     text: z.object({ body: z.string() }).optional(),
     image: z.object({ caption: z.string().optional(), id: z.string() }).optional(),
-    document: z.object({ caption: z.string().optional(), filename: z.string().optional(), id: z.string() }).optional(),
+    document: z
+      .object({ caption: z.string().optional(), filename: z.string().optional(), id: z.string() })
+      .optional(),
     button: z.object({ text: z.string(), payload: z.string().optional() }).optional(),
     interactive: z
       .object({
         type: z.string(),
         button_reply: z.object({ id: z.string(), title: z.string() }).optional(),
-        list_reply: z.object({ id: z.string(), title: z.string(), description: z.string().optional() }).optional(),
+        list_reply: z
+          .object({ id: z.string(), title: z.string(), description: z.string().optional() })
+          .optional(),
       })
       .optional(),
     location: z
-      .object({ latitude: z.number(), longitude: z.number(), name: z.string().optional(), address: z.string().optional() })
+      .object({
+        latitude: z.number(),
+        longitude: z.number(),
+        name: z.string().optional(),
+        address: z.string().optional(),
+      })
       .optional(),
   })
   .passthrough();
@@ -76,7 +92,9 @@ export const WebhookPayload = z.object({
             .object({
               messaging_product: z.literal("whatsapp"),
               metadata: z.object({ display_phone_number: z.string(), phone_number_id: z.string() }),
-              contacts: z.array(z.object({ profile: z.object({ name: z.string() }).optional(), wa_id: z.string() })).optional(),
+              contacts: z
+                .array(z.object({ profile: z.object({ name: z.string() }).optional(), wa_id: z.string() }))
+                .optional(),
               messages: z.array(Message).optional(),
               statuses: z.array(Status).optional(),
             })
@@ -114,7 +132,11 @@ export function parseWebhook(body: unknown): Parsed {
       for (const m of v.messages ?? []) {
         const text = textOf(m);
         if (text === null) {
-          out.skipped.push({ id: m.id, type: m.type, reason: m.type === "reaction" ? "reaction" : "no text to answer" });
+          out.skipped.push({
+            id: m.id,
+            type: m.type,
+            reason: m.type === "reaction" ? "reaction" : "no text to answer",
+          });
           continue;
         }
         out.messages.push({
@@ -185,7 +207,9 @@ export function templatePayload(to: string, name: string, language: string, para
     template: {
       name,
       language: { code: language },
-      components: params.length ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] : [],
+      components: params.length
+        ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }]
+        : [],
     },
   } as const;
 }
@@ -203,8 +227,12 @@ export class WhatsAppSender implements Sender {
     this.opts = opts;
   }
 
-  async send(conversation: Conversation, text: string): Promise<{ channel_message_id: string; status: string }> {
-    if (conversation.channel !== "whatsapp") throw new Error(`${conversation.id} is not a WhatsApp conversation.`);
+  async send(
+    conversation: Conversation,
+    text: string,
+  ): Promise<{ channel_message_id: string; status: string }> {
+    if (conversation.channel !== "whatsapp")
+      throw new Error(`${conversation.id} is not a WhatsApp conversation.`);
     const url = `https://graph.facebook.com/${this.opts.version ?? "v23.0"}/${this.opts.phoneNumberId}/messages`;
     const res = await (this.opts.fetch ?? fetch)(url, {
       method: "POST",
@@ -215,7 +243,9 @@ export class WhatsAppSender implements Sender {
     if (!res.ok) {
       const err = (json as { error?: { code?: number; message?: string } } | null)?.error;
       // 131047: more than 24 hours since the guest's last message; only a template can go out now.
-      throw new Error(`WhatsApp send failed (${res.status}${err?.code ? `, code ${err.code}` : ""}): ${err?.message ?? "no details"}`);
+      throw new Error(
+        `WhatsApp send failed (${res.status}${err?.code ? `, code ${err.code}` : ""}): ${err?.message ?? "no details"}`,
+      );
     }
     return { channel_message_id: SendResponse.parse(json).messages[0]!.id, status: "sent" };
   }

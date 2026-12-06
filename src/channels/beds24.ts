@@ -95,7 +95,10 @@ export class Beds24Client implements Sender {
     return { success: true, data };
   }
 
-  async send(conversation: Conversation, text: string): Promise<{ channel_message_id: string; status: string }> {
+  async send(
+    conversation: Conversation,
+    text: string,
+  ): Promise<{ channel_message_id: string; status: string }> {
     const res = await (this.opts.fetch ?? fetch)(this.url("/bookings/messages"), {
       method: "POST",
       headers: { token: this.opts.token, "content-type": "application/json" },

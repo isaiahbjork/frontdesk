@@ -22,7 +22,8 @@ const PROMISES: RegExp[] = [
   // "no charge", "on the house", "free of charge", "we won't charge you"
   /\b(?:no charge|free of charge|on the house|won't be charged|will not be charged|we won't charge|we will not charge)\b/i,
 ];
-const NEGATED = /\b(?:can't|cannot|can not|unable to|not able to|isn't something|aren't able|no promises?|not promise)\b/i;
+const NEGATED =
+  /\b(?:can't|cannot|can not|unable to|not able to|isn't something|aren't able|no promises?|not promise)\b/i;
 
 /** A sentence that commits the business to money (a refund, a credit, a waived fee). Policy text without a commitment passes. */
 export function moneyPromise(text: string): string | null {
@@ -37,17 +38,37 @@ export function moneyPromise(text: string): string | null {
 }
 
 // ---------------------------------------------------------------- opt-out
-const OPT_OUT = new Set(["stop", "stop all", "unsubscribe", "opt out", "opt-out", "end", "quit", "stopp", "arret", "arrêt", "baja"]);
+const OPT_OUT = new Set([
+  "stop",
+  "stop all",
+  "unsubscribe",
+  "opt out",
+  "opt-out",
+  "end",
+  "quit",
+  "stopp",
+  "arret",
+  "arrêt",
+  "baja",
+]);
 const OPT_IN = new Set(["start", "unstop", "resume"]);
 
 /** True for "STOP" and the usual variants, or a message that ends with a standalone uppercase STOP. Never "cancel": guests use it about bookings. */
 export function isOptOut(text: string): boolean {
-  const t = text.trim().toLowerCase().replace(/[.!\s]+$/g, "");
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!\s]+$/g, "");
   return OPT_OUT.has(t) || /(?:^|[\s.,!])STOP[.!]*\s*$/.test(text.trim());
 }
 
 export function isOptIn(text: string): boolean {
-  return OPT_IN.has(text.trim().toLowerCase().replace(/[.!\s]+$/g, ""));
+  return OPT_IN.has(
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/[.!\s]+$/g, ""),
+  );
 }
 
 // ---------------------------------------------------------------- door codes and passwords
@@ -55,7 +76,9 @@ export function isOptIn(text: string): boolean {
 export function leakedSecret(text: string, secrets: string[], allowed: Set<string>): string | null {
   for (const s of secrets) {
     if (allowed.has(s)) continue;
-    const re = new RegExp(`(?:^|[^A-Za-z0-9-])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^A-Za-z0-9-])`);
+    const re = new RegExp(
+      `(?:^|[^A-Za-z0-9-])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^A-Za-z0-9-])`,
+    );
     if (re.test(text)) return s;
   }
   return null;
@@ -72,7 +95,10 @@ const WORDS: Record<string, string[]> = {
 
 /** The language with the most common-word hits. Rough, but enough to tell a German reply from an English one. */
 export function detectLanguage(text: string): string {
-  const tokens = text.toLowerCase().split(/[^a-zà-ÿäöüß]+/).filter(Boolean);
+  const tokens = text
+    .toLowerCase()
+    .split(/[^a-zà-ÿäöüß]+/)
+    .filter(Boolean);
   let best = "en";
   let bestScore = 0;
   for (const [lang, words] of Object.entries(WORDS)) {
