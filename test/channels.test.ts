@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Beds24Client, sendBody, toInbound } from "../src/channels/beds24.ts";
 import { OutboxSender } from "../src/channels/outbox.ts";
+import { senderFromEnv } from "../src/channels/send.ts";
 import {
   parseWebhook,
   sign,
@@ -284,5 +285,20 @@ describe("the local outbox", () => {
       endpoint: "POST /bookings/messages",
       body: [{ bookingId: 77012295, message: "Hi Lena" }],
     });
+  });
+});
+
+describe("choosing where approved replies go", () => {
+  it("writes to the local outbox unless SEND_MODE=live, and says what live mode is missing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frontdesk-send-"));
+    expect(senderFromEnv({}, dir)).toBeInstanceOf(OutboxSender);
+    expect(() => senderFromEnv({ SEND_MODE: "live" }, dir)).toThrow(/needs WHATSAPP_TOKEN/);
+    const waOnly = senderFromEnv(
+      { SEND_MODE: "live", WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1" },
+      dir,
+    );
+    await expect(waOnly.send(conv("airbnb", "77012295"), "Hi", new Date())).rejects.toThrow(
+      "No live sender for airbnb: set BEDS24_TOKEN.",
+    );
   });
 });

@@ -1144,3 +1144,14 @@ tr.fail td:first-child {
 .failures .chip {
   align-self: start;
 }
+.step-error .label,
+.blocked .label {
+  display: block;
+}
+.draft.stale {
+  border-color: rgba(248, 113, 113, 0.35);
+  box-shadow: none;
+}
+.draft.stale .draft-head .label {
+  color: var(--bad);
+}

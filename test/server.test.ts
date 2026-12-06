@@ -5,7 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { Business } from "../src/business.ts";
 import { sign } from "../src/channels/whatsapp.ts";
 import { Desk } from "../src/desk.ts";
-import { serveDesk } from "../src/server.ts";
+import type { Beds24Page } from "../src/channels/beds24.ts";
+import { pollChannelManager, serveDesk } from "../src/server.ts";
 import { createTestModel, TEST_MODEL } from "../src/test-model.ts";
 
 const biz = new Business(join(import.meta.dirname, "../sample"));
@@ -140,5 +141,37 @@ describe("the console API", () => {
       ((await (await post("/api/conversations/wa:12075550134/handback")).json()) as { status: string })
         .status,
     ).toBe("ai");
+  });
+});
+
+describe("the channel-manager poller", () => {
+  it("ingests new guest messages for known bookings once, and answers each", async () => {
+    const page: Beds24Page = {
+      success: true,
+      data: [
+        {
+          id: 501,
+          bookingId: 77014401,
+          time: "2026-07-11T11:12:00Z",
+          source: "guest",
+          message: "Gibt es Schwimmwesten?",
+        },
+        {
+          id: 502,
+          bookingId: 77014401,
+          time: "2026-07-11T11:13:00Z",
+          source: "host" as const,
+          message: "Hallo!",
+        },
+      ],
+    };
+    const answered: string[] = [];
+    const client = { poll: async () => page };
+    const first = await pollChannelManager(desk, client, (m) => answered.push(m.text));
+    expect(first.map((m) => [m.conversation_id, m.text])).toEqual([
+      ["booking:77014401", "Gibt es Schwimmwesten?"],
+    ]);
+    expect(await pollChannelManager(desk, client, (m) => answered.push(m.text))).toEqual([]);
+    expect(answered).toEqual(["Gibt es Schwimmwesten?"]);
   });
 });

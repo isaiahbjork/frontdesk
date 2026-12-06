@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { z } from "zod";
+import { toInbound, type Beds24Client } from "./channels/beds24.ts";
 import { parseWebhook, verifyChallenge, verifySignature } from "./channels/whatsapp.ts";
 import type { DayFile } from "./day.ts";
 import type { Desk } from "./desk.ts";
@@ -37,6 +38,8 @@ export interface ServeOptions {
   meta: ConsoleMeta;
   day: DayFile | null;
   report(): FrontdeskReport;
+  /** BEDS24_TOKEN set: poll the channel manager for booking-site messages every minute. */
+  channelManager?: Pick<Beds24Client, "poll">;
 }
 
 export function webhookApp(
@@ -84,6 +87,32 @@ export function webhookApp(
   });
 
   return app;
+}
+
+/**
+ * Booking-site messages arrive by polling the channel manager (it has no message webhook). Messages
+ * already in the inbox are skipped; ingest drops repeats too. Returns the new messages.
+ */
+export async function pollChannelManager(
+  desk: Desk,
+  client: Pick<Beds24Client, "poll">,
+  answer: (message: Message) => void,
+): Promise<Message[]> {
+  const page = await client.poll(1);
+  const bookings = [...desk.biz.bookings, ...desk.inbox.arrivals()];
+  const lookup = (ref: string) => {
+    const b = bookings.find((x) => x.channel !== "whatsapp" && x.channel_ref === ref);
+    return b ? { channel: b.channel, guest: b.guest } : undefined;
+  };
+  const known = new Set(desk.inbox.allMessages().map((m) => m.channel_message_id));
+  const fresh: Message[] = [];
+  for (const inbound of toInbound(page, lookup, (id) => known.has(id))) {
+    const message = desk.ingest(inbound);
+    if (!message) continue;
+    fresh.push(message);
+    answer(message);
+  }
+  return fresh;
 }
 
 const ByWhom = z.object({ by: z.string().trim().min(1, "say who (by)").max(80) });
@@ -144,11 +173,24 @@ export function serveDesk(opts: ServeOptions): {
     },
   });
 
+  const poller = opts.channelManager
+    ? setInterval(() => {
+        pollChannelManager(desk, opts.channelManager!, answer).catch((error: unknown) =>
+          console.error(`Channel manager poll failed: ${error instanceof Error ? error.message : error}`),
+        );
+      }, 60_000)
+    : null;
+
   const server = serve({
     port: opts.port,
     hostname: "127.0.0.1",
     fetch: (req) =>
       new URL(req.url).pathname.startsWith("/webhooks/") ? hooks.fetch(req) : consoleApp.fetch(req),
   });
-  return { url: `http://127.0.0.1:${opts.port}`, token, close: () => server.close(), idle: () => chain };
+  return {
+    url: `http://127.0.0.1:${opts.port}`,
+    token,
+    close: () => (poller && clearInterval(poller), server.close()),
+    idle: () => chain,
+  };
 }

@@ -5,6 +5,8 @@ import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import { AGENT_MODEL } from "./agent.ts";
 import { Business } from "./business.ts";
+import { Beds24Client } from "./channels/beds24.ts";
+import { senderFromEnv } from "./channels/send.ts";
 import { sign } from "./channels/whatsapp.ts";
 import { loadDay, loadOperator, runDay, SAMPLE_APP_SECRET, type Mode } from "./day.ts";
 import { Desk } from "./desk.ts";
@@ -323,10 +325,12 @@ async function serve(name: string): Promise<number> {
   // The sample's waiting drafts were written on the sample day, so its clock starts at the end of that day.
   const start = endOfDay();
   const offset = live ? 0 : start.getTime() - Date.now();
+  const dir = wsDir(name);
   const desk = new Desk({
-    dir: wsDir(name),
+    dir,
     biz: new Business(SAMPLE),
     now: () => new Date(Date.now() + offset),
+    sender: senderFromEnv(process.env, join(dir, "outbox")),
   });
   const server = serveDesk({
     desk,
@@ -345,6 +349,9 @@ async function serve(name: string): Promise<number> {
     },
     day: live ? null : loadDay(SAMPLE),
     report: () => report(desk, name),
+    channelManager: process.env.BEDS24_TOKEN
+      ? new Beds24Client({ token: process.env.BEDS24_TOKEN })
+      : undefined,
   });
   console.log(`Console   ${server.url}/#token=${server.token}`);
   console.log(

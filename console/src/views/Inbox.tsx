@@ -105,6 +105,21 @@ export function Inbox({
   );
 }
 
+/**
+ * Messages and the drafts nobody has sent, in time order. A draft sits right after the message it
+ * answers, so a stale one shows what came after it (the guest wrote again, sent STOP, a person replied).
+ * Sent drafts appear as the messages they became.
+ */
+function thread(view: ConvView): Array<Message | ConvView["drafts"][number]> {
+  const drafts = view.drafts.filter((d) => d.state.kind !== "approved" || d.state.local);
+  const out: Array<Message | ConvView["drafts"][number]> = [];
+  for (const m of view.messages) {
+    while (drafts.length && drafts[0]!.approval.created_at < m.at) out.push(drafts.shift()!);
+    out.push(m);
+  }
+  return [...out, ...drafts];
+}
+
 function snippet(m: Message): string {
   const who =
     m.direction === "out"
@@ -212,29 +227,28 @@ function Thread({
         {error && <p className="error small">{error}</p>}
 
         <ol className="msgs" ref={list}>
-          {view.messages.map((m) => (
-            <MessageRow
-              key={m.id}
-              m={m}
-              data={data}
-              focused={m.id === focus}
-              onFocus={() => setFocus(m.id)}
-            />
-          ))}
-          {view.drafts
-            .filter((d) => d.state.kind !== "approved" || d.state.local)
-            .map((d) => (
+          {thread(view).map((item) =>
+            "approval" in item ? (
               <DraftCard
-                key={d.approval.id}
-                approval={d.approval}
-                state={d.state}
+                key={item.approval.id}
+                approval={item.approval}
+                state={item.state}
                 data={data}
                 atEnd={atEnd}
                 live={live}
                 onLocal={onLocal}
                 onChanged={onChanged}
               />
-            ))}
+            ) : (
+              <MessageRow
+                key={item.id}
+                m={item}
+                data={data}
+                focused={item.id === focus}
+                onFocus={() => setFocus(item.id)}
+              />
+            ),
+          )}
         </ol>
       </section>
 
@@ -361,9 +375,15 @@ function DraftCard({
   }
 
   return (
-    <li className={`draft ${state.kind}`}>
+    <li className={`draft ${state.kind} ${state.kind === "waiting" && state.blocked ? "stale" : ""}`}>
       <div className="draft-head">
-        <span className="label">{state.kind === "rejected" ? "Rejected draft" : "Draft for approval"}</span>
+        <span className="label">
+          {state.kind === "rejected"
+            ? "Rejected draft"
+            : state.kind === "waiting" && state.blocked
+              ? "Stale draft"
+              : "Draft for approval"}
+        </span>
         <span className="tags">
           <span className="chip muted">{a.intent}</span>
           {a.language !== "en" && <span className="chip muted">{a.language}</span>}
