@@ -77,7 +77,7 @@ export class Handbook {
         const hits = body.filter((b) => b === t).length;
         if (hits) score += idf * Math.min(hits, 3) * 0.6;
       }
-      if (opts.property && s.file === opts.property) score *= 1.15;
+      if (opts.property && s.file === opts.property) score *= 1.5;
       return { s, score };
     });
     return scored

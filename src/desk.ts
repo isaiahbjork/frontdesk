@@ -49,11 +49,11 @@ export class Desk {
 
   // ---------------------------------------------------------------- who is writing
   /** WhatsApp: matched to a booking by phone number. Booking sites: the channel manager's booking. */
-  bookingFor(conv: Pick<Conversation, "channel" | "handle">): Booking | null {
+  bookingFor(conv: Pick<Conversation, "channel" | "handle">, at: Date = this.now()): Booking | null {
     const all = [...this.biz.bookings, ...this.inbox.arrivals()];
     if (conv.channel === "whatsapp") {
       const digits = conv.handle.replace(/\D/g, "");
-      const today = localDate(this.now(), this.biz.config.time_zone);
+      const today = localDate(at, this.biz.config.time_zone);
       const mine = all.filter((b) => b.status === "confirmed" && b.phone.replace(/\D/g, "") === digits);
       // The current or next stay; failing that, the most recent one.
       return (
@@ -72,7 +72,7 @@ export class Desk {
   /** Stores a guest message. Returns null for a message the channel already delivered once. */
   ingest(inbound: Inbound, id = stableId("msg", inbound.channel, inbound.channel_message_id)): Message | null {
     const handle = inbound.from;
-    const booking = this.bookingFor({ channel: inbound.channel, handle });
+    const booking = this.bookingFor({ channel: inbound.channel, handle }, inbound.at);
     const conv = this.inbox.ensureConversation({
       id: this.conversationId(inbound),
       channel: inbound.channel,
@@ -101,7 +101,8 @@ export class Desk {
       sender: this.sender,
       conversation,
       message,
-      booking: this.bookingFor(conversation),
+      // The booking as of the guest's message, so approving later can't switch it to a different stay.
+      booking: this.bookingFor(conversation, new Date(message.at)),
       now: this.now,
       phase,
       retrieved: new Set(),
@@ -207,6 +208,15 @@ export class Desk {
     this.inbox.addMessage({ id: stableId("staff", conversationId, iso, text), conversation_id: conversationId, direction: "staff", at: iso, text, by });
     const conv = this.inbox.conversation(conversationId);
     if (conv.status === "ai") this.inbox.setStatus(conversationId, "with_staff", `${by} replied directly`, iso);
+  }
+
+  /** A person takes the conversation from the console, to answer from their own phone. */
+  takeOver(conversationId: string, by: string, at = this.now()): void {
+    const iso = at.toISOString();
+    const conv = this.inbox.conversation(conversationId);
+    if (conv.status !== "ai") return;
+    this.inbox.setStatus(conversationId, "with_staff", `${by} took over`, iso);
+    this.note(conversationId, iso, `${by} took over the conversation. The assistant stops drafting here until it is handed back.`);
   }
 
   /** A person hands the conversation back to the assistant and closes its open handoffs. */

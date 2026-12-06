@@ -50,6 +50,8 @@ export const CATEGORIES = [
   "request",
   "other",
 ] as const;
+/** These hand the whole conversation to a person. The rest leave a task for the team and the assistant keeps answering. */
+export const TAKEOVER: ReadonlySet<string> = new Set(["complaint", "refund", "cancellation", "damage", "safety"]);
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD");
 const today = (app: DeskApp) => localDate(app.now(), app.biz.config.time_zone);
@@ -168,7 +170,7 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
   >({
     name: "escalate",
     description:
-      "Hand the conversation to a person, with a summary they can act on without rereading the thread. The assistant stops drafting in this conversation until a person hands it back. You may still draft one short holding reply.",
+      "Pass something to a person, with a summary they can act on without rereading the thread. complaint, refund, cancellation, damage and safety hand the whole conversation over: the assistant stops drafting there until a person hands it back, though you may still draft one short holding reply now. maintenance, request and other leave a task for the team, and the assistant keeps answering the guest's other questions.",
     input: z.object({
       category: z.enum(CATEGORIES),
       urgency: z.enum(["urgent", "today", "normal"]).describe("urgent: someone should act now (safety). today: before the end of the day."),
@@ -176,26 +178,32 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
     }),
     policy: "auto",
     check(_input, { app }) {
-      if (app.escalated) throw new ToolError("This conversation is already with a person.");
+      if (app.escalated) throw new ToolError("This message has already been passed to a person.");
     },
     run(input, { app, runId }) {
       const at = app.now().toISOString();
       const id = stableId("hand", app.message.id, input.category);
+      const takeover = TAKEOVER.has(input.category);
       app.inbox.addHandoff({ id, conversation_id: app.conversation.id, run_id: runId, message_id: app.message.id, created_at: at, ...input });
-      app.inbox.setStatus(app.conversation.id, "with_staff", `Handed to a person: ${input.category}`, at);
+      if (takeover) app.inbox.setStatus(app.conversation.id, "with_staff", `Handed to a person: ${input.category}`, at);
       app.inbox.addMessage({
         id: stableId("note", id),
         conversation_id: app.conversation.id,
         direction: "note",
         at,
-        text: `Handed to a person (${input.category}, ${input.urgency}): ${input.summary}`,
+        text: `${takeover ? "Handed to a person" : "Task for the team"} (${input.category}, ${input.urgency}): ${input.summary}`,
         run_id: runId,
       });
       app.escalated = true;
-      return {
-        handoff: id,
-        next: "A person has this conversation now. If the guest needs an answer before they reply, draft one short holding reply that says a person will follow up and promises nothing about money. Otherwise call no_reply.",
-      };
+      return takeover
+        ? {
+            handoff: id,
+            next: "A person has this conversation now. If the guest needs an answer before they reply, draft one short holding reply that says a person will follow up and promises nothing about money. Otherwise call no_reply.",
+          }
+        : {
+            task: id,
+            next: "The team has the task. Answer the rest of the guest's message as usual, and say a person will confirm the part they decide.",
+          };
     },
   });
 
