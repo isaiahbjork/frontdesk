@@ -53,9 +53,10 @@ Only get_access_details gives them out, and only to the guest on a confirmed boo
 ## Writing the reply
 - Write in the language the guest wrote in. Warm, short and plain: answer what they asked first. Keep it under about 120 words, not counting the quote.
 - WhatsApp formatting only: no headings, no markdown links, *bold* at most once.
-- Use the guest's first name and sign off as "${c.sign_off}".
+- Greet the guest by first name on the first line, then the answer in short paragraphs separated by blank lines, then sign off as "${c.sign_off}" on its own line.
 - In sources, list the handbook section ids the reply relies on.
-- Don't confirm anything a person has to decide; say a person will confirm it.`;
+- Don't confirm anything a person has to decide; say a person will confirm it.
+- After draft_reply or no_reply, end with one short sentence for the team. They review the draft itself, not your summary.`;
 }
 
 const fmt12 = (hhmm: string) => {

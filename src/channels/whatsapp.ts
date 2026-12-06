@@ -5,8 +5,8 @@ import type { Inbound, Sender } from "./types.ts";
 
 /**
  * WhatsApp Cloud API: the webhook (verification handshake, signature check, payload parsing) and the
- * send call. Shapes follow Meta's Cloud API webhook and messages reference; the fixtures in
- * sample/whatsapp/ were built from the documented examples, not captured from a live number.
+ * send call. Shapes follow Meta's Cloud API webhook and messages reference; the payloads in
+ * the tests and the sample day are built from the documented examples, not captured from a live number.
  */
 
 // ---------------------------------------------------------------- webhook: GET verification
