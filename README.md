@@ -161,4 +161,4 @@ console/          React inbox (static build on GitHub Pages; live against `npm r
 test/             unit tests, the webhook and console API, and the whole day end to end plus exact replays
 ```
 
-MIT license. Built by [Isaiah Bjorklund](https://isaiahbjork.com).
+The code is MIT licensed. The Bjork Grotesk font files in `console/public/fonts/` are under their own license: [LICENSE-BJORK-GROTESK.md](console/public/fonts/LICENSE-BJORK-GROTESK.md). Built by [Isaiah Bjorklund](https://isaiahbjork.com).
