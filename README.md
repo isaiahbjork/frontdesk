@@ -2,7 +2,7 @@
 
 AI drafts the replies in a guest inbox, prices come from the rate table, and a person approves every send. WhatsApp and booking-site messages, in TypeScript on the Claude Messages API.
 
-<p align="center"><img src="docs/flow.gif" width="900" alt="The frontdesk inbox. A guest asks on WhatsApp for a price for Dune Cottage, August 2 to 5, two adults and a spaniel. The draft holds the breakdown computed from the rate table; the run beside it shows Claude checking the dates, calling quote_stay, and being sent back once for leaving out the quote id. A person approves the draft and it appears as sent. Then a stale draft: the dates were booked on Airbnb while it waited, so it can't be approved."></p>
+<p align="center"><img src="docs/flow.gif" width="900" alt="The frontdesk inbox. A guest asks on WhatsApp for a price for Dune Cottage, August 2 to 5, two adults and a spaniel. The draft holds the breakdown computed from the rate table; the run beside it shows Claude checking the dates, calling quote_stay, and being sent back once for leaving out the quote id. A person approves the draft and it appears as sent. Then a stale draft: the dates were booked on Airbnb while it waited, so it can't be approved. Last, the eval: 67 of 68 cases."></p>
 
 **[Open the inbox](https://isaiahbjork.github.io/frontdesk/)** (a day recorded with Claude, on sample data; no sign-in) · [Eval report](https://isaiahbjork.github.io/frontdesk/#/evals) · [The sample day](sample/day.yaml)
 
