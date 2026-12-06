@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { DayFile } from "./day.ts";
 import type { Desk } from "./desk.ts";
 import type { FrontdeskReport } from "./eval.ts";
+import type { Message } from "./inbox.ts";
 import { renderQuote, shortDate, type Quote } from "./rates.ts";
 import { zonedInstant } from "./time.ts";
 
@@ -53,6 +54,7 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
       const message = desk.inbox.messageForRun(a.run_id);
       const quote = input.quote_id && message ? (desk.inbox.quote(input.quote_id, message.conversation_id) ?? null) : null;
       const render = (body: string) => (quote ? body.replace("{{quote}}", renderQuote(quote)) : body);
+      const blocked = a.status === "pending" ? await desk.blocked(a) : null;
       return {
         id: a.id,
         run_id: a.run_id,
@@ -72,7 +74,9 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
         decided_at: a.decided_at,
         note: a.note,
         /** Why it can't be approved now (the guest opted out, the dates were booked), for waiting drafts. */
-        blocked: a.status === "pending" ? await desk.blocked(a) : null,
+        blocked,
+        /** When it went stale: the first thing after the draft that could have made it so. */
+        blocked_since: blocked && message ? staleSince(desk, message, quote) : null,
       };
     }),
   );
@@ -99,6 +103,7 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
       .filter((e) => e.kind !== "guest")
       .map((e) => ({ ...e, at: zonedInstant(day!.date, e.at, tz).toISOString() })),
     conversations,
+    status_log: desk.inbox.statusLog(),
     messages,
     runs: runs.map((run) => ({
       ...run,
@@ -115,6 +120,24 @@ export async function consoleData(desk: Desk, day: DayFile | null, meta: Console
 }
 
 export type ConsoleData = Awaited<ReturnType<typeof consoleData>>;
+
+/** The earliest of: the guest writing again, a team member replying, an opt-out, a booking over the quoted dates. */
+function staleSince(desk: Desk, message: Message, quote: Quote | null): string | null {
+  const later = desk.inbox.messages(message.conversation_id).filter((m) => m.at > message.at);
+  const candidates = [
+    later.find((m) => m.direction === "in")?.at,
+    later.find((m) => m.direction === "staff")?.at,
+    desk.inbox.statusLog().find((s) => s.conversation_id === message.conversation_id && s.status === "opted_out" && s.at > message.at)?.at,
+    quote
+      ? desk.inbox
+          .arrivals()
+          .filter((b) => b.property === quote.property && b.check_in < quote.check_out && quote.check_in < b.check_out)
+          .map((b) => b.arrived_at)
+          .find((at) => at > message.at)
+      : undefined,
+  ].filter((x): x is string => !!x);
+  return candidates.sort()[0] ?? null;
+}
 
 export async function exportForConsole(
   desk: Desk,

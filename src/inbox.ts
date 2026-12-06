@@ -97,6 +97,12 @@ create table if not exists handoffs (
   resolved_at text,
   resolved_by text
 );
+create table if not exists status_log (
+  conversation_id text not null,
+  status text not null,
+  reason text not null,
+  at text not null
+);
 create table if not exists arrivals (
   id text primary key,
   booking text not null,
@@ -140,6 +146,17 @@ export class Inbox {
     this.db
       .prepare(`update conversations set status = ?, status_reason = ?, status_at = ? where id = ?`)
       .run(status, reason, at, id);
+    this.db.prepare(`insert into status_log (conversation_id, status, reason, at) values (?, ?, ?, ?)`).run(id, status, reason, at);
+  }
+
+  /** Every status change, oldest first: who had each conversation when. */
+  statusLog(): Array<{ conversation_id: string; status: ConversationStatus; reason: string; at: string }> {
+    return this.db.prepare(`select * from status_log order by at, rowid`).all() as Array<{
+      conversation_id: string;
+      status: ConversationStatus;
+      reason: string;
+      at: string;
+    }>;
   }
 
   // ---------------------------------------------------------------- messages
