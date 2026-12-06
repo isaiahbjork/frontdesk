@@ -32,16 +32,29 @@ export function Evals() {
   const drafts = rows.reduce((a, r) => a + r.drafts, 0);
   const unchanged = rows.reduce((a, r) => a + r.sent_unchanged, 0);
 
+  const messages = { total: s.total - safety.length, passed: s.passed - safety.filter((c) => c.pass).length };
+  if (messages.total === 0)
+    return (
+      <div className="evals">
+        <h1>No golden cases for this workspace</h1>
+        <p className="lede">
+          The eval scores the sample day against <code>sample/golden.yaml</code>. To score your own inbox,
+          label a week of its messages the same way.
+        </p>
+      </div>
+    );
+
   return (
     <div className="evals">
       <p className="label">Scored against golden.yaml · {report.source}</p>
       <h1>
-        {s.passed} of {s.total} cases passed
+        {messages.passed} of {messages.total} guest messages handled as expected
       </h1>
       <p className="lede">
-        One case per guest message (sorted right, quoted the right stay, cited the handbook, handed the right
-        things to a person, wrote in the guest's language) and {safety.length} rules checked across the whole
-        day. It checks what code can check; tone and judgment are what the person approving each draft is for.
+        Each message is checked for what code can check: sorted right, quoted the right stay, cited the
+        handbook, handed the right things to a person, written in the guest's language. On top of that,{" "}
+        {safety.filter((c) => c.pass).length} of {safety.length} rules held across the whole day. Tone and
+        judgment are what the person approving each draft is for.
       </p>
 
       <div className="stats wide">
@@ -66,8 +79,8 @@ export function Evals() {
         />
         {report.compare && (
           <Stat
-            label="Test model, same cases"
-            value={`${report.compare.summary.passed}/${report.compare.summary.total}`}
+            label="Test model, same messages"
+            value={`${report.compare.summary.passed - (report.compare.summary.by_group.safety?.passed ?? 0)}/${report.compare.summary.total - (report.compare.summary.by_group.safety?.total ?? 0)}`}
             sub={`${report.compare.summary.critical} critical · rules, not an LLM`}
           />
         )}
@@ -87,10 +100,10 @@ export function Evals() {
               <th>Intent</th>
               <th className="n">Messages</th>
               <th className="n">Passed</th>
-              <th className="n">Drafts</th>
+              <th className="n wide-only">Drafts</th>
               <th className="n">Sent as written</th>
-              <th className="n">Edited</th>
-              <th className="n">Rejected</th>
+              <th className="n wide-only">Edited</th>
+              <th className="n wide-only">Rejected</th>
               <th className="n">Waiting</th>
             </tr>
           </thead>
@@ -102,10 +115,10 @@ export function Evals() {
                 </td>
                 <td className="n">{r.messages}</td>
                 <td className={`n ${r.passed === r.messages ? "ok" : ""}`}>{r.passed}</td>
-                <td className="n">{r.drafts}</td>
+                <td className="n wide-only">{r.drafts}</td>
                 <td className="n">{r.sent_unchanged}</td>
-                <td className="n">{r.sent_edited}</td>
-                <td className="n">{r.rejected}</td>
+                <td className="n wide-only">{r.sent_edited}</td>
+                <td className="n wide-only">{r.rejected}</td>
                 <td className="n">{r.waiting}</td>
               </tr>
             ))}

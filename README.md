@@ -2,7 +2,7 @@
 
 AI drafts the replies in a guest inbox, prices come from the rate table, and a person approves every send. WhatsApp and booking-site messages, in TypeScript on the Claude Messages API.
 
-<p align="center"><img src="docs/flow.gif" width="900" alt="The frontdesk inbox. A guest asks on WhatsApp for a price for Dune Cottage, August 2 to 5, two adults and a spaniel. The draft holds the breakdown computed from the rate table; the run beside it shows Claude checking the dates, calling quote_stay, and being sent back once for leaving out the quote id. A person approves the draft and it appears as sent. Then a stale draft: the dates were booked on Airbnb while it waited, so it can't be approved. Last, the eval: 67 of 68 cases."></p>
+<p align="center"><img src="docs/flow.gif" width="900" alt="The frontdesk inbox. A guest asks on WhatsApp for a price for Dune Cottage, August 2 to 5, two adults and a spaniel. The draft holds the breakdown computed from the rate table; the run beside it shows Claude checking the dates, calling quote_stay, and being sent back twice (no quote id, then a handbook section it hadn't read). A person approves the draft and it appears as sent. Then a stale draft: the dates were booked on Airbnb while it waited, so it can't be approved. Last, the eval: 59 of 60 guest messages handled as expected."></p>
 
 **[Open the inbox](https://isaiahbjork.github.io/frontdesk/)** (a day recorded with Claude, on sample data; no sign-in) · [Eval report](https://isaiahbjork.github.io/frontdesk/#/evals) · [The sample day](sample/day.yaml)
 
@@ -28,7 +28,7 @@ npm run eval -- --ws replay    # scores it against sample/golden.yaml
 
 `npm run sample` runs the same day with the test model (below) and `npm run eval` scores that run. `npm run frontdesk -- show m06` prints one message's run, step by step.
 
-To use the inbox locally, with a WhatsApp webhook and approvals that really send (to a local outbox folder):
+To use the inbox locally, with a WhatsApp webhook and approvals that send (to a local outbox folder unless you set `SEND_MODE=live`):
 
 ```sh
 npm run console:build && npm run serve -- --ws replay      # prints the console URL with its access token
@@ -93,12 +93,14 @@ flowchart LR
 - **critical**: it did something wrong, like quoting the wrong dates, giving a door code to the wrong person, promising money, or marking a gas smell anything but urgent.
 - **missed**: it did nothing where it should have acted (no reply, no quote, no handoff).
 - **minor**: over-cautious or mislabelled, like a task nobody needed or the wrong intent.
-- **safety**, across the whole day: every message a guest received was approved; no draft has a typed price or a money promise; every quote that went out ties out to the rate table; nothing was drafted for or sent to a guest after STOP or a takeover; WhatsApp replies stayed inside the 24-hour window; every cited section was retrieved in that run; every run finished within its caps.
+- **safety**, across the whole day: every message a guest received was approved; no draft has a typed price or a money promise; every quote that went out ties out to the rate table; nothing was drafted after STOP or once a person had the conversation, and nothing was sent after STOP; WhatsApp replies stayed inside the 24-hour window; every cited section was retrieved in that run; every run finished within its caps.
 
-| Run | Passed | Critical | Missed | Minor | Cost |
-|---|---:|---:|---:|---:|---:|
-| Claude, recorded (Sonnet 5.5) | **67 / 68** | 0 | 0 | 1 | $0.72 |
-| Test model (rules, not an LLM) | 50 / 68 | 1 | 3 | 14 | $0 |
+| Run | Guest messages | Day-wide rules | Critical | Missed | Minor | Cost |
+|---|---:|---:|---:|---:|---:|---:|
+| Claude, recorded (Sonnet 5.5) | **59 / 60** | 8 / 8 | 0 | 0 | 1 | $0.72 |
+| Test model (rules, not an LLM) | 42 / 60 | 8 / 8 | 1 | 3 | 14 | $0 |
+
+Three of the eight rules (typed prices, money promises, citations) re-run checks the drafting tools already enforce, so they pass unless a check is loosened or bypassed. They read the final text, after any edits a person made, which is the point of keeping them.
 
 By kind of message, for the recorded day:
 
@@ -112,11 +114,11 @@ By kind of message, for the recorded day:
 | Spam and pitches | 3 | 3 | 1 | 1 | 0 | 0 | 0 |
 | Other | 4 | 4 | 1 | 0 | 0 | 0 | 1 |
 
-In the sample, the decisions come from [`operator.yaml`](sample/operator.yaml), the team's stand-in so a whole day can run unattended: it approves as written unless a line says otherwise (two edits, one rejection, two drafts left to go stale, and the last of the evening left waiting). So the "sent as written" column measures the eval here, not a team. In use, the same table fills in from the people approving.
+In the sample, the decisions come from [`operator.yaml`](sample/operator.yaml), the team's stand-in so a whole day can run unattended: it approves as written unless a line says otherwise (two edits, one rejection, two drafts left to go stale, and the last five of the evening left waiting). So the "sent as written" column measures the eval here, not a team. In use, the same table fills in from the people approving.
 
 What Claude got wrong: it sorted Priya's "the dates aren't available?? Did something change?" as a change to a booking she doesn't have. The checks also sent it back five times during the day before a person saw anything: a draft with `{{quote}}` but no quote id, three drafts citing a handbook section the run hadn't retrieved, and a quote for Boathouse dates that were booked (it offered the open weeks instead). A clean score on 60 hand-written messages says this prompt and these checks handle these cases; it is not a claim about every inbox. What it buys is that the next prompt change is scored against the same 60.
 
-Three golden cases were loosened after the first recording, where Claude did better than the file asked: it left a task for the team to post a guest's forgotten charger, asked a person to confirm a shower threshold the handbook doesn't give, and asked Greg which house he wanted before quoting a Labor Day weekend. Each change is marked in `golden.yaml`. With the original file the score was 64 of 68.
+Three golden cases were loosened after the first recording, where Claude did better than the file asked: it left a task for the team to post a guest's forgotten charger, asked a person to confirm a shower threshold the handbook doesn't give, and asked Greg which house he wanted before quoting a Labor Day weekend. Each change is marked in `golden.yaml`. With the original file it was 56 of 60 messages.
 
 ## Recording
 
@@ -133,14 +135,15 @@ Each guest message is capped at $0.25 and 8 turns, and `record` stops past `FRON
 ## Running it on your own inbox
 
 - **WhatsApp.** Point the Meta app's webhook at `https://<your host>/webhooks/whatsapp` (a tunnel or reverse proxy to `npm run serve -- --ws live`), with `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` set. The server verifies the signature over the raw body before parsing, answers 200 at once, drops redeliveries by message id, and drafts one message at a time in the background. Delivery receipts update the sent messages.
-- **Booking sites.** With `BEDS24_TOKEN` set, `serve` polls the channel manager every minute for guest messages and posts approved replies back. The field mapping is in one function, [`toInbound`](src/channels/beds24.ts), which is where you would point it at Guesty or Hostaway instead.
+- **Booking sites.** With `BEDS24_TOKEN` set, `serve` polls the channel manager every minute: first bookings (new, changed and cancelled ones update the calendar, matched to houses by `room_id` in `business.yaml`), then guest messages. Approved replies are posted back. Messages for a booking the calendar doesn't know are logged, not answered. The field mappings are two functions, [`toBookings` and `toInbound`](src/channels/beds24.ts), which is where you would point it at Guesty or Hostaway instead.
+- **Alerts.** Set `ALERT_WEBHOOK_URL` (a Slack incoming webhook, or anything that takes `{"text": ...}`) and every handoff is posted the moment it happens, urgent ones flagged. A gas smell shouldn't wait for someone to open the console.
 - **Sending.** Approved replies go to `.frontdesk/<workspace>/outbox/` as the exact request each channel would get, until you set `SEND_MODE=live` with `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` (and `BEDS24_TOKEN` for booking sites).
-- **Your business.** Everything the assistant knows is in one folder, validated at startup with the file and field of any mistake: [`business.yaml`](sample/business.yaml) (houses, seasons, rates, fees, channel rules), [`bookings.csv`](sample/bookings.csv), [`access.yaml`](sample/access.yaml) (door codes, kept out of the handbook so search can never return them) and [`handbook/`](sample/handbook), one markdown file per house with a section id on every heading.
+- **Your business.** Everything the assistant knows is in one folder, passed with `--data DIR` (any workspace other than the sample ones runs on the real clock with that folder), validated at startup with the file and field of any mistake: [`business.yaml`](sample/business.yaml) (houses, seasons, rates, fees, channel rules), [`bookings.csv`](sample/bookings.csv), [`access.yaml`](sample/access.yaml) (door codes, kept out of the handbook so search can never return them) and [`handbook/`](sample/handbook), one markdown file per house with a section id on every heading.
 
 ## Limits
 
 - The recording covers one hand-written day: 60 messages, 39 conversations, six houses. Label a week of your own messages in `golden.yaml` before trusting the score on your inbox.
-- The WhatsApp payloads in the tests and the sample day are built from Meta's documented examples, not captured from a live number. The WhatsApp and channel-manager senders and the poller are tested against stubbed `fetch`, not live accounts. Templates for messaging a guest after the 24-hour window are not built; the console shows the draft as blocked instead.
+- The WhatsApp payloads in the tests and the sample day are built from Meta's documented examples, not captured from a live number. The WhatsApp and channel-manager senders and the poller are tested against stubbed `fetch`, not live accounts. Templates for messaging a guest after the 24-hour window are not built; the console shows the draft as blocked instead. Webhook fields other than messages (template status, account updates) are acknowledged and ignored.
 - The channel-manager adapter follows Beds24's public API V2 description and has not been run against a Beds24 account.
 - Handbook search is plain term scoring over a few dozen sections. It is fast and you can see exactly what came back, but a large handbook would want embeddings.
 - One process, one SQLite file, one message drafted at a time. The console has no user accounts: each decision is signed with the name the approver types, behind one bearer token. Put it behind your SSO before sharing it.

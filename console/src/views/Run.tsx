@@ -130,7 +130,7 @@ function Detail({ step: s, data }: { step: Step; data: ConsoleData }) {
         <ul className="avail">
           <li className="muted">
             {String(input.check_in)} to {String(input.check_out)}, {String(input.guests)} guests
-            {Number(input.pets) ? `, ${String(input.pets)} pets` : ""}
+            {Number(input.pets) ? `, ${String(input.pets)} ${Number(input.pets) === 1 ? "pet" : "pets"}` : ""}
           </li>
           {stays.map((x) => (
             <li key={x.name}>

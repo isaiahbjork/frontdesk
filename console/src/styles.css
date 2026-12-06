@@ -1155,3 +1155,14 @@ tr.fail td:first-child {
 .draft.stale .draft-head .label {
   color: var(--bad);
 }
+@media (max-width: 760px) {
+  .wide-only {
+    display: none;
+  }
+  table.intents {
+    min-width: 0;
+  }
+  .filters button {
+    padding: 4px 7px;
+  }
+}

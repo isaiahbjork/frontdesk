@@ -49,7 +49,7 @@ export function Inbox({
             [
               ["all", "All"],
               ["waiting", "Waiting"],
-              ["with_staff", "With a person"],
+              ["with_staff", "With staff"],
               ["opted_out", "Opted out"],
             ] as const
           ).map(([id, label]) => (
@@ -196,7 +196,7 @@ function Thread({
             </h2>
             <p className="small muted">
               {b
-                ? `${b.status === "inquiry" ? "Inquiry" : "Booking"} ${b.id} · ${b.house} · ${b.stay} · ${b.guests} guests${b.pets ? `, ${b.pets} pets` : ""}`
+                ? `${b.status === "inquiry" ? "Inquiry" : "Booking"} ${b.id} · ${b.house} · ${b.stay} · ${b.guests} guests${b.pets ? `, ${b.pets} ${b.pets === 1 ? "pet" : "pets"}` : ""}`
                 : view.conv.channel === "whatsapp"
                   ? "No booking for this number"
                   : "No booking"}
@@ -207,7 +207,7 @@ function Thread({
               className={`chip ${view.status === "ai" ? "good" : view.status === "with_staff" ? "warn" : "muted"}`}
             >
               {view.status === "ai"
-                ? "Assistant drafting"
+                ? "Assistant on"
                 : view.status === "with_staff"
                   ? "With a person"
                   : "Opted out"}
