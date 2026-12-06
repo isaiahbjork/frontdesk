@@ -161,7 +161,7 @@ function adapt(desk: Desk, e: GuestEvent, at: Date): Inbound {
       },
     ],
   };
-  const all = [...desk.biz.bookings, ...desk.inbox.arrivals()];
+  const all = desk.allBookings();
   const lookup = (ref: string) => {
     const b = all.find((x) => x.channel_ref === ref);
     return b ? { channel: b.channel, guest: b.guest } : undefined;

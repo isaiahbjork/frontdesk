@@ -14,8 +14,11 @@ export class Calendar {
     this.arrived = arrived;
   }
 
+  /** Confirmed bookings. A booking that arrived later replaces the file's row with the same id (a cancellation, say). */
   bookings(): Booking[] {
-    return [...this.biz.bookings, ...this.arrived()].filter((b) => b.status === "confirmed");
+    const byId = new Map<string, Booking>();
+    for (const b of [...this.biz.bookings, ...this.arrived()]) byId.set(b.id, b);
+    return [...byId.values()].filter((b) => b.status === "confirmed");
   }
 
   /** Confirmed bookings that overlap the stay. Check-out day and the next check-in day may be the same. */

@@ -80,27 +80,30 @@ const Status = z
   })
   .passthrough();
 
+/** The value of a "messages" change: guest messages and delivery receipts. */
+const MessagesValue = z
+  .object({
+    messaging_product: z.literal("whatsapp"),
+    metadata: z.object({ display_phone_number: z.string(), phone_number_id: z.string() }),
+    contacts: z
+      .array(z.object({ profile: z.object({ name: z.string() }).optional(), wa_id: z.string() }))
+      .optional(),
+    messages: z.array(Message).optional(),
+    statuses: z.array(Status).optional(),
+  })
+  .passthrough();
+
+/**
+ * The envelope. Other fields (template status updates, account alerts) arrive on the same URL with
+ * their own value shapes; they are acknowledged and ignored, because answering them with an error
+ * makes Meta retry and eventually disable the webhook.
+ */
 export const WebhookPayload = z.object({
   object: z.literal("whatsapp_business_account"),
   entry: z.array(
     z.object({
       id: z.string(),
-      changes: z.array(
-        z.object({
-          field: z.string(),
-          value: z
-            .object({
-              messaging_product: z.literal("whatsapp"),
-              metadata: z.object({ display_phone_number: z.string(), phone_number_id: z.string() }),
-              contacts: z
-                .array(z.object({ profile: z.object({ name: z.string() }).optional(), wa_id: z.string() }))
-                .optional(),
-              messages: z.array(Message).optional(),
-              statuses: z.array(Status).optional(),
-            })
-            .passthrough(),
-        }),
-      ),
+      changes: z.array(z.object({ field: z.string(), value: z.unknown() })),
     }),
   ),
 });
@@ -118,16 +121,21 @@ export interface Parsed {
   statuses: StatusUpdate[];
   /** Messages the inbox does not answer (reactions, unsupported types), with the reason, for the log. */
   skipped: Array<{ id: string; type: string; reason: string }>;
+  /** Changes for other webhook fields (template status, account updates), acknowledged and not acted on. */
+  ignored: string[];
 }
 
 /** Turns a verified webhook body into guest messages and delivery receipts. Throws on a body that isn't a WhatsApp webhook. */
 export function parseWebhook(body: unknown): Parsed {
   const payload = WebhookPayload.parse(body);
-  const out: Parsed = { messages: [], statuses: [], skipped: [] };
+  const out: Parsed = { messages: [], statuses: [], skipped: [], ignored: [] };
   for (const entry of payload.entry) {
     for (const change of entry.changes) {
-      if (change.field !== "messages") continue;
-      const v = change.value;
+      if (change.field !== "messages") {
+        out.ignored.push(change.field);
+        continue;
+      }
+      const v = MessagesValue.parse(change.value);
       const names = new Map((v.contacts ?? []).map((c) => [c.wa_id, c.profile?.name ?? null]));
       for (const m of v.messages ?? []) {
         const text = textOf(m);

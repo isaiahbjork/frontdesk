@@ -67,7 +67,6 @@ export interface Outcome {
   draft: { intent: Intent; language: string; body: string; quote_id?: string; sources: string[] } | null;
   approval: { id: string; status: string; edited: boolean; by: string | null } | null;
   quote: Quote | null;
-  quotesMade: number;
   handoffs: Handoff[];
   noReply: string | null;
   steps: Step[];
@@ -98,7 +97,6 @@ export function outcomeOf(desk: Desk, messageId: string): Outcome | null {
         }
       : null,
     quote: draft?.quote_id ? (desk.inbox.quote(draft.quote_id, message.conversation_id) ?? null) : null,
-    quotesMade: desk.inbox.quotesForRun(run.id).length,
     handoffs: desk.inbox.handoffs().filter((h) => h.message_id === messageId),
     noReply: noReply?.why ?? null,
     steps,

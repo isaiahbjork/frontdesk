@@ -10,7 +10,7 @@ import { decide, type DecisionInput } from "./handrail/approvals.ts";
 import { Ledger, type Approval, type Run } from "./handrail/ledger.ts";
 import type { Model } from "./handrail/model.ts";
 import type { Tape } from "./handrail/tape.ts";
-import { Inbox, stableId, type Conversation, type Message } from "./inbox.ts";
+import { Inbox, stableId, type Conversation, type Handoff, type Message } from "./inbox.ts";
 import { isOptIn, isOptOut } from "./rules.ts";
 import { localDate } from "./time.ts";
 import type { DeskApp } from "./tools.ts";
@@ -32,6 +32,9 @@ export class Desk {
   readonly sender: Sender;
   readonly now: () => Date;
 
+  /** Called for every handoff a run creates, e.g. to alert the team in Slack. Not awaited; it must not throw. */
+  onHandoff?: (handoff: Handoff, conversation: Conversation) => void;
+
   constructor(opts: { dir: string; biz: Business; sender?: Sender; now?: () => Date; fresh?: boolean }) {
     if (opts.fresh) rmSync(opts.dir, { recursive: true, force: true });
     this.dir = opts.dir;
@@ -49,8 +52,15 @@ export class Desk {
 
   // ---------------------------------------------------------------- who is writing
   /** WhatsApp: matched to a booking by phone number. Booking sites: the channel manager's booking. */
+  /** The bookings file plus every booking that arrived since; a later copy of a booking replaces the earlier one. */
+  allBookings(): Booking[] {
+    const byId = new Map<string, Booking>();
+    for (const b of [...this.biz.bookings, ...this.inbox.arrivals()]) byId.set(b.id, b);
+    return [...byId.values()];
+  }
+
   bookingFor(conv: Pick<Conversation, "channel" | "handle">, at: Date = this.now()): Booking | null {
-    const all = [...this.biz.bookings, ...this.inbox.arrivals()];
+    const all = this.allBookings();
     if (conv.channel === "whatsapp") {
       const digits = conv.handle.replace(/\D/g, "");
       const today = localDate(at, this.biz.config.time_zone);
@@ -149,7 +159,18 @@ export class Desk {
         `${conv.guest} opted out. Nothing more will be drafted or sent unless they write START.`,
       );
     } else if (conv.status === "opted_out" && isOptIn(message.text)) {
-      this.inbox.setStatus(conv.id, "ai", "The guest sent START", at);
+      // Back to whoever had it before STOP: a conversation a person had taken over stays with them.
+      const log = this.inbox.statusLog().filter((s) => s.conversation_id === conv.id);
+      const before = log.findLast((s, i) => log[i + 1]?.status === "opted_out");
+      const status = before?.status === "with_staff" ? "with_staff" : "ai";
+      this.inbox.setStatus(
+        conv.id,
+        status,
+        status === "with_staff"
+          ? `The guest sent START; still with a person (${before!.reason})`
+          : "The guest sent START",
+        at,
+      );
     }
     if (skipped) {
       const runId = this.ledger.startRun({
@@ -180,6 +201,8 @@ export class Desk {
       tape: opts.tape?.(),
     });
     this.inbox.setRun(message.id, result.run.id);
+    for (const h of this.inbox.handoffs().filter((x) => x.run_id === result.run.id))
+      this.onHandoff?.(h, conv);
     return result;
   }
 

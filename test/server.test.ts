@@ -145,33 +145,53 @@ describe("the console API", () => {
 });
 
 describe("the channel-manager poller", () => {
-  it("ingests new guest messages for known bookings once, and answers each", async () => {
+  it("adds new and cancelled bookings to the calendar, then ingests guest messages once and answers each", async () => {
+    const bookings = {
+      success: true,
+      data: [
+        // A new Airbnb booking at Dune Cottage (room 310202), and B-2347's dates freed by a cancellation.
+        {
+          id: 88001,
+          roomId: 310202,
+          status: "confirmed",
+          arrival: "2026-08-20",
+          departure: "2026-08-23",
+          numAdult: 2,
+          firstName: "Mia",
+          lastName: "Lund",
+          referer: "Airbnb",
+        },
+        { id: 88002, roomId: 999, status: "confirmed", arrival: "2026-08-20", departure: "2026-08-23" },
+      ],
+    };
     const page: Beds24Page = {
       success: true,
       data: [
         {
           id: 501,
-          bookingId: 77014401,
+          bookingId: 88001,
           time: "2026-07-11T11:12:00Z",
           source: "guest",
-          message: "Gibt es Schwimmwesten?",
+          message: "Is there a crib?",
         },
+        { id: 502, bookingId: 88001, time: "2026-07-11T11:13:00Z", source: "host", message: "Hello!" },
         {
-          id: 502,
-          bookingId: 77014401,
-          time: "2026-07-11T11:13:00Z",
-          source: "host" as const,
-          message: "Hallo!",
+          id: 503,
+          bookingId: 424242,
+          time: "2026-07-11T11:14:00Z",
+          source: "guest",
+          message: "Unknown booking",
         },
       ],
     };
     const answered: string[] = [];
-    const client = { poll: async () => page };
+    const client = { poll: async () => page, pollBookings: async () => bookings };
     const first = await pollChannelManager(desk, client, (m) => answered.push(m.text));
-    expect(first.map((m) => [m.conversation_id, m.text])).toEqual([
-      ["booking:77014401", "Gibt es Schwimmwesten?"],
+    expect(first.map((m) => [m.conversation_id, m.text])).toEqual([["airbnb:88001", "Is there a crib?"]]);
+    expect(desk.calendar.conflicts("dune", "2026-08-21", "2026-08-22").map((b) => b.id)).toEqual([
+      "CM-88001",
     ]);
     expect(await pollChannelManager(desk, client, (m) => answered.push(m.text))).toEqual([]);
-    expect(answered).toEqual(["Gibt es Schwimmwesten?"]);
+    expect(answered).toEqual(["Is there a crib?"]);
   });
 });

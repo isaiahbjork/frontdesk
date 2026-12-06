@@ -302,6 +302,13 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
               .join(", ")}) after this quote was made.`,
           );
       }
+      // In both phases: an edit that drops {{quote}}, or adds one to a draft without a quote, is refused.
+      if (!!input.quote_id !== input.body.includes("{{quote}}"))
+        throw new ToolError(
+          input.quote_id
+            ? "The body needs {{quote}} on its own line where the price goes."
+            : "The body has {{quote}} but no quote_id. Call quote_stay, or remove {{quote}}.",
+        );
       for (const s of input.sources) {
         if (!app.biz.handbook.get(s)) throw new ToolError(`There is no handbook section "${s}".`);
       }
@@ -310,12 +317,6 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
         if (app.drafted)
           throw new ToolError("This message already has a draft. One draft per guest message.");
         if (app.closed) throw new ToolError("no_reply was already called for this message.");
-        if (!!input.quote_id !== input.body.includes("{{quote}}"))
-          throw new ToolError(
-            input.quote_id
-              ? "The body needs {{quote}} on its own line where the price goes."
-              : "The body has {{quote}} but no quote_id. Call quote_stay, or remove {{quote}}.",
-          );
         const typed = moneyInText(input.body);
         if (typed)
           throw new ToolError(

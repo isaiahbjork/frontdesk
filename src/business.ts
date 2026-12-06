@@ -30,6 +30,8 @@ const Property = z.object({
   cleaning: Money,
   min_nights: Seasonal(z.number().int().positive()),
   changeover: z.object({ high: z.literal("saturday").optional() }).optional(),
+  /** The channel manager's room id for this house, to match its bookings. */
+  room_id: z.number().int().optional(),
 });
 export type Property = z.infer<typeof Property> & { id: string };
 
@@ -146,17 +148,37 @@ function issues(error: z.ZodError): string {
   return error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
 }
 
-/** A small CSV reader: comma-separated, a header row, no quoted commas (the sample files have none). */
+/** Reads a CSV file with a header row. Quoted fields may hold commas, quotes ("") and line breaks, as channel exports do. */
 export function readCsv(path: string): Record<string, string>[] {
-  const [header, ...rows] = readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "");
+  const [header, ...rows] = parseCsv(readFileSync(path, "utf8")).filter((r) =>
+    r.some((c) => c.trim() !== ""),
+  );
   if (!header) return [];
-  const cols = header.split(",");
-  return rows.map((line) => {
-    const cells = line.split(",");
-    if (cells.length !== cols.length)
-      throw new Error(`${path}: expected ${cols.length} columns, got ${cells.length} in "${line}"`);
-    return Object.fromEntries(cols.map((c, i) => [c, cells[i]!.trim()]));
+  return rows.map((cells, n) => {
+    if (cells.length !== header.length)
+      throw new Error(`${path}: row ${n + 2} has ${cells.length} columns, the header has ${header.length}`);
+    return Object.fromEntries(header.map((c, i) => [c.trim(), cells[i]!.trim()]));
   });
+}
+
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') ((cell += '"'), i++);
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === "") quoted = true;
+    else if (ch === ",") (row.push(cell), (cell = ""));
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      (row.push(cell), rows.push(row), (row = []), (cell = ""));
+    } else cell += ch;
+  }
+  if (cell !== "" || row.length) (row.push(cell), rows.push(row));
+  return rows;
 }

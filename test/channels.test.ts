@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Beds24Client, sendBody, toInbound } from "../src/channels/beds24.ts";
+import { Beds24Client, sendBody, toBookings, toInbound } from "../src/channels/beds24.ts";
 import { OutboxSender } from "../src/channels/outbox.ts";
 import { senderFromEnv } from "../src/channels/send.ts";
 import {
@@ -133,6 +133,33 @@ describe("WhatsApp webhook", () => {
     ]);
   });
 
+  it("acknowledges other webhook fields without acting on them", () => {
+    const parsed = parseWebhook({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: "1",
+          changes: [
+            {
+              field: "message_template_status_update",
+              value: {
+                event: "APPROVED",
+                message_template_id: 12345678,
+                message_template_name: "booking_reminder",
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(parsed).toEqual({
+      messages: [],
+      statuses: [],
+      skipped: [],
+      ignored: ["message_template_status_update"],
+    });
+  });
+
   it("refuses a body that isn't a WhatsApp webhook", () => {
     expect(() => parseWebhook({ object: "page", entry: [] })).toThrow();
   });
@@ -260,6 +287,56 @@ describe("channel manager (Beds24-shaped messages)", () => {
       "https://beds24.com/api/v2/bookings/messages?maxAge=1",
       "https://beds24.com/api/v2/bookings/messages?page=2",
     ]);
+  });
+});
+
+describe("channel-manager bookings", () => {
+  it("maps rooms to houses and referers to booking sites, and reads cancellations", () => {
+    const rooms = new Map([[310202, "dune"]]);
+    const out = toBookings(
+      {
+        success: true,
+        data: [
+          {
+            id: 1,
+            roomId: 310202,
+            status: "confirmed",
+            arrival: "2026-08-20",
+            departure: "2026-08-23",
+            numAdult: 2,
+            numChild: 1,
+            firstName: "Mia",
+            lastName: "Lund",
+            referer: "Booking.com",
+          },
+          {
+            id: 2,
+            roomId: 310202,
+            status: "cancelled",
+            arrival: "2026-09-01",
+            departure: "2026-09-04",
+            referer: "Airbnb",
+          },
+          { id: 3, roomId: 777, status: "confirmed", arrival: "2026-09-01", departure: "2026-09-04" },
+        ],
+      },
+      rooms,
+    );
+    expect(out.map((b) => [b.id, b.property, b.channel, b.status, b.guest, b.guests])).toEqual([
+      ["CM-1", "dune", "booking", "confirmed", "Mia Lund", 3],
+      ["CM-2", "dune", "airbnb", "cancelled", "Booking 2", 0],
+    ]);
+  });
+
+  it("refuses a reply the channel manager rejects, even with HTTP 200", async () => {
+    const client = new Beds24Client({
+      token: "t",
+      fetch: async () =>
+        new Response(
+          JSON.stringify([{ success: false, errors: [{ field: "bookingId", message: "not found" }] }]),
+        ),
+    });
+    await expect(client.send(conv("airbnb", "77012295"), "Hi")).rejects.toThrow(/refused the message/);
   });
 });
 

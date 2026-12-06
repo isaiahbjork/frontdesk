@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { z } from "zod";
-import { toInbound, type Beds24Client } from "./channels/beds24.ts";
+import { toBookings, toInbound, type Beds24Client } from "./channels/beds24.ts";
 import { parseWebhook, verifyChallenge, verifySignature } from "./channels/whatsapp.ts";
 import type { DayFile } from "./day.ts";
 import type { Desk } from "./desk.ts";
@@ -39,11 +39,13 @@ export interface ServeOptions {
   day: DayFile | null;
   report(): FrontdeskReport;
   /** BEDS24_TOKEN set: poll the channel manager for booking-site messages every minute. */
-  channelManager?: Pick<Beds24Client, "poll">;
+  channelManager?: Pick<Beds24Client, "poll" | "pollBookings">;
+  /** Maps a WhatsApp timestamp onto the desk's clock (the sample workspaces run on the sample day's clock). */
+  toDeskTime?: (at: Date) => Date;
 }
 
 export function webhookApp(
-  opts: Pick<ServeOptions, "desk" | "appSecret" | "verifyToken">,
+  opts: Pick<ServeOptions, "desk" | "appSecret" | "verifyToken" | "toDeskTime">,
   answer: (message: Message) => void,
 ): Hono {
   const { desk } = opts;
@@ -72,8 +74,11 @@ export function webhookApp(
     for (const s of parsed.statuses) desk.inbox.setDelivery(s.channel_message_id, s.status);
     let fresh = 0;
     for (const inbound of parsed.messages) {
-      // Stamped with this server's clock on arrival; Meta's timestamp is seconds earlier at most.
-      const message = desk.ingest({ ...inbound, at: desk.now() });
+      // Meta's timestamp is when the guest sent it, which is what the 24-hour window counts from.
+      const message = desk.ingest({
+        ...inbound,
+        at: opts.toDeskTime ? opts.toDeskTime(inbound.at) : inbound.at,
+      });
       if (!message) continue;
       fresh++;
       answer(message);
@@ -95,18 +100,33 @@ export function webhookApp(
  */
 export async function pollChannelManager(
   desk: Desk,
-  client: Pick<Beds24Client, "poll">,
+  client: Pick<Beds24Client, "poll" | "pollBookings">,
   answer: (message: Message) => void,
 ): Promise<Message[]> {
+  // Bookings first, so a message from a booking made a minute ago finds it, and new bookings block their dates.
+  const rooms = new Map(desk.biz.properties.flatMap((p) => (p.room_id ? [[p.room_id, p.id] as const] : [])));
+  const known = new Map(desk.allBookings().map((b) => [b.id, JSON.stringify(b)]));
+  for (const b of toBookings(await client.pollBookings(1), rooms))
+    if (known.get(b.id) !== JSON.stringify(b)) desk.addBooking(b);
+
   const page = await client.poll(1);
-  const bookings = [...desk.biz.bookings, ...desk.inbox.arrivals()];
+  const bookings = desk.allBookings();
   const lookup = (ref: string) => {
     const b = bookings.find((x) => x.channel !== "whatsapp" && x.channel_ref === ref);
     return b ? { channel: b.channel, guest: b.guest } : undefined;
   };
-  const known = new Set(desk.inbox.allMessages().map((m) => m.channel_message_id));
+  const unknown = [
+    ...new Set(
+      page.data.filter((m) => m.source === "guest" && !lookup(String(m.bookingId))).map((m) => m.bookingId),
+    ),
+  ];
+  if (unknown.length)
+    console.warn(
+      `Channel manager: guest messages for bookings not in the calendar, not answered: ${unknown.join(", ")}`,
+    );
+  const seen = new Set(desk.inbox.allMessages().map((m) => m.channel_message_id));
   const fresh: Message[] = [];
-  for (const inbound of toInbound(page, lookup, (id) => known.has(id))) {
+  for (const inbound of toInbound(page, lookup, (id) => seen.has(id))) {
     const message = desk.ingest(inbound);
     if (!message) continue;
     fresh.push(message);

@@ -165,6 +165,14 @@ describe("stay rules, in sentences a guest could be told", () => {
   });
 });
 
+describe("bookings from the channel manager", () => {
+  it("replace the file's row with the same id, so a cancellation frees the dates", () => {
+    const cancelled = { ...biz.bookings.find((b) => b.id === "B-2347")!, status: "cancelled" as const };
+    const cal = new Calendar(biz, () => [cancelled]);
+    expect(cal.conflicts("dune", "2026-08-08", "2026-08-15")).toEqual([]);
+  });
+});
+
 describe("business.yaml is validated at startup", () => {
   it("names the file and field of a mistake", () => {
     expect(() => new Business(join(import.meta.dirname, "fixtures/bad-business"))).toThrow(

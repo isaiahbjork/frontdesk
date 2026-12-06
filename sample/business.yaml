@@ -36,6 +36,7 @@ pricing:
 properties:
   boathouse:
     name: The Boathouse
+    room_id: 310201
     bedrooms: 2
     sleeps: 4
     pets: false
@@ -46,6 +47,7 @@ properties:
     min_nights: { low: 2, shoulder: 3, high: 3 }
   dune:
     name: Dune Cottage
+    room_id: 310202
     bedrooms: 3
     sleeps: 6
     pets: true
@@ -56,6 +58,7 @@ properties:
     min_nights: { low: 2, shoulder: 3, high: 3 }
   loft:
     name: Harbor Loft
+    room_id: 310203
     bedrooms: 1
     sleeps: 2
     pets: false
@@ -66,6 +69,7 @@ properties:
     min_nights: { low: 2, shoulder: 2, high: 3 }
   pilot:
     name: Pilot's Rest
+    room_id: 310204
     bedrooms: 4
     sleeps: 8
     pets: true
@@ -78,6 +82,7 @@ properties:
     changeover: { high: saturday }
   ketch:
     name: Ketch House
+    room_id: 310205
     bedrooms: 2
     sleeps: 5
     pets: false
@@ -88,6 +93,7 @@ properties:
     min_nights: { low: 2, shoulder: 3, high: 3 }
   lantern:
     name: Lantern Cabin
+    room_id: 310206
     bedrooms: 1
     sleeps: 3
     pets: true

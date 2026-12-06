@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChannelId } from "../business.ts";
+import type { Booking, ChannelId } from "../business.ts";
 import type { Conversation } from "../inbox.ts";
 import type { Inbound, Sender } from "./types.ts";
 
@@ -22,6 +22,20 @@ export const Beds24Message = z
   })
   .passthrough();
 export type Beds24Message = z.infer<typeof Beds24Message>;
+
+const SendResult = z.array(
+  z
+    .object({
+      success: z.boolean().optional(),
+      id: z.union([z.number(), z.string()]).optional(),
+      new: z
+        .object({ id: z.union([z.number(), z.string()]) })
+        .partial()
+        .optional(),
+      errors: z.unknown().optional(),
+    })
+    .passthrough(),
+);
 
 export const Beds24Page = z.object({
   success: z.boolean(),
@@ -61,6 +75,71 @@ export function toInbound(page: unknown, lookup: BookingLookup, seen: (id: strin
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
+// ---------------------------------------------------------------- bookings (keeps availability current)
+export const Beds24Booking = z
+  .object({
+    id: z.number(),
+    roomId: z.number(),
+    status: z.string(),
+    arrival: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    departure: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    numAdult: z.number().optional(),
+    numChild: z.number().optional(),
+    firstName: z.string().optional(),
+    lastName: z.string().optional(),
+    mobile: z.string().optional(),
+    phone: z.string().optional(),
+    referer: z.string().optional(),
+  })
+  .passthrough();
+export const BookingsPage = z.object({
+  success: z.boolean(),
+  data: z.array(Beds24Booking),
+  pages: z.object({ nextPageExists: z.boolean(), nextPageLink: z.string().nullable() }).partial().optional(),
+});
+
+/**
+ * Channel-manager bookings in the inbox's shape, so a booking made on Airbnb an hour ago blocks the
+ * dates for the next quote and makes a waiting quote stale. `rooms` maps the channel manager's room id
+ * to a house (room_id in business.yaml); bookings for other rooms are left out. The booking site comes
+ * from `referer`; anything that doesn't name one counts as a direct booking.
+ */
+export function toBookings(page: unknown, rooms: Map<number, string>): Booking[] {
+  const parsed = BookingsPage.parse(page);
+  return parsed.data.flatMap((b): Booking[] => {
+    const property = rooms.get(b.roomId);
+    if (!property) return [];
+    const site = (b.referer ?? "").toLowerCase();
+    const channel: ChannelId = site.includes("airbnb")
+      ? "airbnb"
+      : site.includes("booking")
+        ? "booking"
+        : site.includes("vrbo") || site.includes("homeaway")
+          ? "vrbo"
+          : "whatsapp";
+    const status = /cancel|black/.test(b.status)
+      ? "cancelled"
+      : /request|inquiry/.test(b.status)
+        ? "inquiry"
+        : "confirmed";
+    return [
+      {
+        id: `CM-${b.id}`,
+        property,
+        check_in: b.arrival,
+        check_out: b.departure,
+        status,
+        channel,
+        channel_ref: String(b.id),
+        guest: [b.firstName, b.lastName].filter(Boolean).join(" ") || `Booking ${b.id}`,
+        phone: b.mobile || b.phone || "",
+        guests: (b.numAdult ?? 0) + (b.numChild ?? 0),
+        pets: 0,
+      },
+    ];
+  });
+}
+
 /** The body POST /bookings/messages takes: a list of {bookingId, message}. */
 export function sendBody(bookingId: string, message: string) {
   return [{ bookingId: Number(bookingId), message }];
@@ -95,6 +174,21 @@ export class Beds24Client implements Sender {
     return { success: true, data };
   }
 
+  /** Bookings changed in the last `maxAgeDays` days, every page (new, modified and cancelled). */
+  async pollBookings(maxAgeDays = 1): Promise<z.infer<typeof BookingsPage>> {
+    const since = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+    const data: Array<z.infer<typeof Beds24Booking>> = [];
+    let next: string | null = this.url(`/bookings?modifiedFrom=${encodeURIComponent(since)}`);
+    while (next) {
+      const res = await (this.opts.fetch ?? fetch)(next, { headers: { token: this.opts.token } });
+      if (!res.ok) throw new Error(`Channel manager bookings poll failed: HTTP ${res.status}`);
+      const page = BookingsPage.parse(await res.json());
+      data.push(...page.data);
+      next = page.pages?.nextPageExists ? (page.pages.nextPageLink ?? null) : null;
+    }
+    return { success: true, data };
+  }
+
   async send(
     conversation: Conversation,
     text: string,
@@ -105,6 +199,17 @@ export class Beds24Client implements Sender {
       body: JSON.stringify(sendBody(conversation.handle, text)),
     });
     if (!res.ok) throw new Error(`Channel manager send failed: HTTP ${res.status}`);
-    return { channel_message_id: `cm-out-${conversation.handle}-${Date.now()}`, status: "sent" };
+    // The API answers per item; a 200 can still carry a failed item.
+    const items = SendResult.safeParse(await res.json().catch(() => null));
+    const item = items.success ? items.data[0] : undefined;
+    if (item?.success === false)
+      throw new Error(
+        `Channel manager refused the message: ${JSON.stringify(item.errors ?? item).slice(0, 200)}`,
+      );
+    const id = item?.new?.id ?? item?.id;
+    return {
+      channel_message_id: id !== undefined ? `cm-${id}` : `cm-out-${conversation.handle}-${Date.now()}`,
+      status: "sent",
+    };
   }
 }
