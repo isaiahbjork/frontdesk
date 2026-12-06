@@ -1,6 +1,6 @@
 # One Saturday in July at Kittiwake Stays: every guest message, staff action and calendar change, in order.
 # Guest messages go through the real channel adapters: WhatsApp ones as signed webhook payloads,
-# booking-site ones as channel-manager message pages. Phone numbers are in fiction-reserved ranges
+# booking-site ones as channel-manager message pages. Phone numbers are in ranges reserved so they reach nobody
 # (+1 555-01xx, +44 7700 900xxx). Expected outcomes for each message are in golden.yaml.
 
 date: 2026-07-11
