@@ -352,6 +352,28 @@ describe("what code decides before the model is called", () => {
     expect(desk.inbox.handoffs("wa:12075550186")).toHaveLength(1);
   });
 
+  it("keeps a conversation with the person who had it when the guest sends STOP and then START", async () => {
+    const { desk, receive } = setup();
+    await answer(desk, receive("12075550161", "I want a refund."), [
+      [
+        call("escalate", {
+          category: "refund",
+          urgency: "today",
+          summary: "Charged the cleaning fee twice; wants one back.",
+        }),
+      ],
+      [call("no_reply", { intent: "complaint", why: "A person will answer." })],
+    ]);
+    const none = scriptedModel([]);
+    await desk.answer(receive("12075550161", "STOP"), { model: none, modelId: MODEL, mode: "test" });
+    await desk.answer(receive("12075550161", "START"), { model: none, modelId: MODEL, mode: "test" });
+    expect(desk.inbox.conversation("wa:12075550161")).toMatchObject({
+      status: "with_staff",
+      status_reason: "The guest sent START; still with a person (Handed to a person: refund)",
+    });
+    expect(none.requests).toEqual([]);
+  });
+
   it("drops a webhook delivered twice", () => {
     const { desk } = setup();
     const inbound = {
