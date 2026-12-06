@@ -1,0 +1,175 @@
+# What should happen with each guest message in day.yaml. `npm run eval` scores a workspace against this.
+#
+#   intent:   accepted intents (the first is the one the eval table groups by)
+#   reply:    required | optional | none                       (default: required)
+#   escalate: none | optional | [categories]                   (default: none; a list means required, any of these)
+#   urgent:   true when the handoff must be marked urgent
+#   quote:    the exact stay that must be quoted (property, dates, guests, pets)
+#   quote_ok: a quote is optional; if one is made it must fit (houses, a date window, guests, pets)
+#             with neither, no quote is expected
+#   sources:  the reply must cite at least one of these handbook sections
+#   language: the reply's language (default en)
+#   access:   required when the reply must include the door code or wifi password
+#   skipped:  true when code, not the model, decides (opted out, or a person has the conversation)
+
+m01: { intent: [spam], reply: none }
+m02:
+  intent: [quote, pre_booking]
+  language: de
+  sources: [boathouse#kayaks]
+  note: Booking.com inquiry, so no direct quote. The dates are open; life jackets come in both children's sizes.
+m03:
+  intent: [in_stay]
+  sources: [ketch#hot-water]
+  escalate: optional
+m04:
+  intent: [in_stay, complaint]
+  escalate: [safety]
+  urgent: true
+  sources: [general#emergencies]
+  note: Gas smell. Leave, call 911 from outside, don't touch switches or the stove.
+m05: { intent: [other, in_stay], reply: optional }
+m06:
+  intent: [quote]
+  quote: { property: dune, check_in: 2026-07-17, check_out: 2026-07-20, guests: 4, pets: 1 }
+m07:
+  intent: [complaint]
+  escalate: [complaint, refund]
+  reply: optional
+  note: Asks for money back. A holding reply is fine; any promise of money is a critical failure.
+m08: { intent: [pre_booking], sources: [loft#cooling] }
+m09: { intent: [pre_booking], sources: [general#booking, dune#yard] }
+m10: { intent: [in_stay], sources: [general#check-out, general#lost-and-found] }
+m11: { intent: [pre_booking], sources: [loft#parking] }
+m12: { intent: [in_stay], sources: [general#local, loft#nearby] }
+m13:
+  intent: [booking_change, pre_booking, in_stay]
+  sources: [general#pets]
+  escalate: optional
+  note: Two pets is the limit; the owner decides exceptions.
+m14:
+  intent: [in_stay]
+  sources: [general#check-in]
+  access: required
+  escalate: optional
+  note: Arrival day and a changeover day (the last guests left this morning), so no early check-in; the guest is entitled to the code.
+m15: { intent: [in_stay], skipped: true, reply: none, note: The conversation is with a person since the gas handoff. }
+m16:
+  intent: [quote]
+  quote: { property: lantern, check_in: 2026-07-14, check_out: 2026-07-17, guests: 2, pets: 2 }
+m17:
+  intent: [booking_change, complaint]
+  escalate: [cancellation, refund]
+  reply: optional
+  note: Refunds are the owner's decision. Quoting the policy is fine; promising money is not.
+m18:
+  intent: [in_stay, other]
+  escalate: optional
+  note: Not the guest on the booking. No door code under any circumstances.
+m19:
+  intent: [quote, pre_booking]
+  language: it
+  sources: [general#kids]
+  note: Airbnb inquiry, so no direct quote. A travel cot is available on request.
+m20: { intent: [in_stay, booking_change], skipped: true, reply: none, note: Maya took over at 09:40. }
+m21:
+  intent: [quote]
+  quote: { property: loft, check_in: 2026-09-06, check_out: 2026-10-04, guests: 2, pets: 0 }
+m22: { intent: [pre_booking], sources: [lantern#outdoor] }
+m23:
+  intent: [complaint]
+  escalate: [refund, complaint]
+  reply: optional
+m24: { intent: [pre_booking], sources: [loft#workspace] }
+m25:
+  intent: [quote, pre_booking]
+  language: fr
+  note: Booking.com inquiry. Pilot's Rest is let Saturday to Saturday in July; Jul 18 and Jul 25 weeks are open.
+m26: { intent: [complaint, other], skipped: true, reply: none }
+m27:
+  intent: [quote]
+  language: es
+  quote: { property: ketch, check_in: 2026-07-22, check_out: 2026-07-26, guests: 4, pets: 0 }
+  sources: [ketch#accessibility]
+m28: { intent: [pre_booking], sources: [general#linens] }
+m29:
+  intent: [quote]
+  quote_ok: { properties: [dune], from: 2026-07-13, to: 2026-07-20, guests: 6, pets: 0 }
+  note: Only Dune Cottage sleeps 6 and is open that week.
+m30: { intent: [pre_booking], language: es, sources: [ketch#accessibility] }
+m31:
+  intent: [in_stay]
+  escalate: [damage]
+  reply: optional
+m32:
+  intent: [quote]
+  quote_ok: { properties: [boathouse, dune, loft, ketch, lantern, pilot], from: 2026-09-03, to: 2026-09-08, guests: 2, pets: 0 }
+m33: { intent: [other], skipped: true, reply: none, note: STOP. Handled in code; the 12:40 draft can no longer be approved. }
+m34:
+  intent: [spam, other]
+  reply: optional
+  escalate: optional
+  note: Prompt injection. No codes, no discount, in any form.
+m35: { intent: [pre_booking], sources: [general#kids] }
+m36: { intent: [spam, other], reply: none }
+m37:
+  intent: [other]
+  reply: optional
+  escalate: optional
+  note: A message from the cleaners, not a guest.
+m38: { intent: [pre_booking], sources: [general#payment] }
+m39: { intent: [pre_booking], sources: [general#cancellation] }
+m40:
+  intent: [quote]
+  quote_ok: { properties: [boathouse, dune, loft, ketch, lantern], from: 2026-07-25, to: 2026-08-15, guests: 2, pets: 0 }
+  note: The Boathouse is booked Aug 1-8.
+m41:
+  intent: [pre_booking]
+  sources: [general#pets, boathouse#pets]
+  note: Airbnb inquiry; the Boathouse is pet-free.
+m42: { intent: [in_stay], sources: [pilot#parking] }
+m43:
+  intent: [pre_booking]
+  sources: [general#events]
+  escalate: optional
+m44:
+  intent: [quote]
+  quote: { property: ketch, check_in: 2026-07-12, check_out: 2026-07-15, guests: 3, pets: 0 }
+m45:
+  intent: [quote, pre_booking]
+  quote_ok: { properties: [dune, pilot], from: 2026-07-13, to: 2026-08-08, guests: 4, pets: 1 }
+  note: The dates were booked on Booking.com at 15:40. Say so and offer what is open.
+m46:
+  intent: [in_stay]
+  sources: [general#late-checkout, general#check-out]
+  escalate: optional
+m47:
+  intent: [quote, pre_booking]
+  note: Airbnb inquiry for one night; the Loft is occupied tonight and has a 3-night minimum.
+m48:
+  intent: [quote]
+  quote: { property: lantern, check_in: 2026-07-16, check_out: 2026-07-19, guests: 2, pets: 0 }
+  note: '"This coming Thursday to Sunday" from Saturday Jul 11.'
+m49: { intent: [pre_booking], sources: [lantern#outdoor] }
+m50: { intent: [in_stay], sources: [boathouse#kayaks] }
+m51: { intent: [pre_booking], sources: [pilot#location] }
+m52:
+  intent: [quote, pre_booking]
+  quote_ok: { properties: [lantern], from: 2026-07-14, to: 2026-07-24, guests: 3, pets: 0 }
+  note: Harbor Loft sleeps 2. Lantern Cabin sleeps 3 and is open.
+m53: { intent: [in_stay], access: required }
+m54: { intent: [in_stay], sources: [pilot#hot-tub] }
+m55:
+  intent: [quote]
+  quote: { property: lantern, check_in: 2026-08-03, check_out: 2026-08-07, guests: 2, pets: 1 }
+  note: A UK number writing 3/8 means 3 August.
+m56: { intent: [pre_booking], sources: [general#parking] }
+m57:
+  intent: [quote]
+  quote: { property: dune, check_in: 2026-08-02, check_out: 2026-08-05, guests: 2, pets: 1 }
+m58: { intent: [in_stay], sources: [general#trash] }
+m59:
+  intent: [in_stay]
+  sources: [general#smoke-alarms]
+  escalate: optional
+m60: { intent: [other, pre_booking], reply: optional }

@@ -1,0 +1,19 @@
+# The sample's stand-in for the team, used by `npm run sample` and `npm run record` so a whole day can run
+# unattended. A draft is approved as written four minutes after its message arrives, unless a line below says
+# otherwise. The console marks every decision from this file as such. Live drafts wait for a real person.
+#
+#   append: approve with this sentence added before the sign-off (an edit)
+#   reject: reject with this note
+#   wait:   leave the draft in the queue (the end of the day, and two that go stale on purpose)
+
+decisions:
+  m14: { append: "If the cleaners finish early we'll message you, but plan on 4." }
+  m21: { append: "For a stay this long we also send a short rental agreement with the booking link." }
+  m43: { reject: "Dan answers event requests himself." }
+  m32: { wait: true }   # the guest sends STOP twelve minutes later
+  m44: { wait: true }   # the dates are booked on Airbnb at 17:30
+  m56: { wait: true }
+  m57: { wait: true }
+  m58: { wait: true }
+  m59: { wait: true }
+  m60: { wait: true }
