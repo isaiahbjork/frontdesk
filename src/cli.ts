@@ -8,6 +8,7 @@ import { Business } from "./business.ts";
 import { Beds24Client } from "./channels/beds24.ts";
 import { senderFromEnv } from "./channels/send.ts";
 import { sign } from "./channels/whatsapp.ts";
+import { alertWebhook } from "./alerts.ts";
 import { loadDay, loadOperator, runDay, SAMPLE_APP_SECRET, type Mode } from "./day.ts";
 import { Desk } from "./desk.ts";
 import { evaluate, formatEval, loadGolden, type FrontdeskReport } from "./eval.ts";
@@ -36,7 +37,9 @@ const HELP = `frontdesk: AI drafts replies in a guest inbox; a person approves e
   export [--ws NAME] [--compare NAME] [--out DIR]
                                  JSON for the static console
 
-Workspaces live in .frontdesk/<name> (or $FRONTDESK_HOME). The default is "sample".`;
+Workspaces live in .frontdesk/<name> (or $FRONTDESK_HOME). The default is "sample".
+sample, recorded and replay hold the sample day. Any other workspace (e.g. --ws live) is a real inbox:
+it reads the business from --data DIR (or $FRONTDESK_DATA) and runs on the real clock.`;
 
 const { positionals, values: flags } = parseArgs({
   allowPositionals: true,
@@ -54,6 +57,7 @@ const { positionals, values: flags } = parseArgs({
     from: { type: "string" },
     name: { type: "string" },
     text: { type: "string" },
+    data: { type: "string" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -73,11 +77,23 @@ function settableClock(start = new Date()) {
   return { now: () => current, set: (at: Date) => void (current = at) };
 }
 
+/** The workspaces that hold the sample day. They use the sample business and the sample day's clock. */
+const SAMPLE_WORKSPACES = new Set(["sample", "recorded", "replay"]);
+const isSample = (name: string) => SAMPLE_WORKSPACES.has(name);
+/** Any other workspace is a real inbox: the business folder from --data (or $FRONTDESK_DATA), and the real clock. */
+const businessDir = (name: string) =>
+  isSample(name) ? SAMPLE : resolve(flags.data ?? process.env.FRONTDESK_DATA ?? SAMPLE);
+
 function openDesk(name: string, opts: { fresh?: boolean; now?: () => Date } = {}): Desk {
   const dir = wsDir(name);
   if (!opts.fresh && !existsSync(join(dir, "ledger.sqlite")))
     throw new Error(`No workspace at ${dir}. Run \`npm run sample\` (or replay) first.`);
-  return new Desk({ dir, biz: new Business(SAMPLE), fresh: opts.fresh, now: opts.now ?? endOfDay });
+  return new Desk({
+    dir,
+    biz: new Business(businessDir(name)),
+    fresh: opts.fresh,
+    now: opts.now ?? (isSample(name) ? endOfDay : () => new Date()),
+  });
 }
 
 /** The sample day's last event plus ten minutes: the time the console and the CLI treat as "now". */
@@ -320,7 +336,7 @@ function inbox(name: string): number {
 }
 
 async function serve(name: string): Promise<number> {
-  const live = name === "live";
+  const live = !isSample(name);
   const testModel = flags.model === "test" || (!live && !process.env.ANTHROPIC_API_KEY);
   // The sample's waiting drafts were written on the sample day, so its clock starts at the end of that day.
   const start = endOfDay();
@@ -328,23 +344,26 @@ async function serve(name: string): Promise<number> {
   const dir = wsDir(name);
   const desk = new Desk({
     dir,
-    biz: new Business(SAMPLE),
+    biz: new Business(businessDir(name)),
     now: () => new Date(Date.now() + offset),
     sender: senderFromEnv(process.env, join(dir, "outbox")),
   });
+  if (process.env.ALERT_WEBHOOK_URL) desk.onHandoff = alertWebhook(process.env.ALERT_WEBHOOK_URL, desk.biz);
+  // The sample's signing secret is public; it is never accepted on a live inbox or when sending for real.
+  const sampleSecretOk = !live && process.env.SEND_MODE !== "live";
   const server = serveDesk({
     desk,
     port: Number(flags.port ?? 4318),
     model: testModel ? createTestModel(desk.biz) : anthropicModel(),
     modelId: testModel ? TEST_MODEL : AGENT_MODEL,
     mode: testModel ? "test" : "live",
-    appSecret: process.env.WHATSAPP_APP_SECRET ?? (live ? undefined : SAMPLE_APP_SECRET),
+    appSecret: process.env.WHATSAPP_APP_SECRET ?? (sampleSecretOk ? SAMPLE_APP_SECRET : undefined),
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
     staticDir: join(ROOT, "console/dist"),
     token: process.env.FRONTDESK_TOKEN,
     meta: {
       source: testModel ? "test-model" : live ? "live" : "recorded",
-      label: describeWorkspace(desk).label,
+      label: live ? "Live workspace" : describeWorkspace(desk).label,
       live: true,
     },
     day: live ? null : loadDay(SAMPLE),
@@ -352,12 +371,14 @@ async function serve(name: string): Promise<number> {
     channelManager: process.env.BEDS24_TOKEN
       ? new Beds24Client({ token: process.env.BEDS24_TOKEN })
       : undefined,
+    toDeskTime: live ? undefined : (at) => new Date(at.getTime() + offset),
   });
   console.log(`Console   ${server.url}/#token=${server.token}`);
   console.log(
     `Webhook   ${server.url}/webhooks/whatsapp  (${testModel ? "test model, no key" : AGENT_MODEL})`,
   );
   if (!live) console.log(`Clock     starts at the end of the sample day (${start.toISOString()})`);
+  if (process.env.ALERT_WEBHOOK_URL) console.log("Alerts    every handoff is posted to ALERT_WEBHOOK_URL");
   return 0;
 }
 
