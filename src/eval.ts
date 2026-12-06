@@ -510,7 +510,7 @@ export function formatEval(r: FrontdeskReport): string {
   if (r.decided_by.length) lines.push(`Drafts decided by: ${r.decided_by.join(", ")}.`);
   const failed = r.cases.filter((c) => !c.pass);
   if (failed.length) {
-    lines.push("", "Failures:");
+    lines.push("", "Failed cases:");
     for (const c of failed)
       lines.push(
         `  [${c.severity}] ${c.day} ${c.title}: ${c.note ?? `expected ${c.expected}; got ${c.actual}`}`,

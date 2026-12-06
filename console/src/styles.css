@@ -473,7 +473,7 @@ h2 {
 }
 .inbox {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 360px;
+  grid-template-columns: 300px minmax(0, 1fr) 360px;
   gap: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -488,12 +488,12 @@ h2 {
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
   padding: 10px;
   border-bottom: 1px solid var(--line);
 }
 .filters button {
-  padding: 4px 9px;
+  padding: 4px 7px;
   border: 0;
   border-radius: 6px;
   background: none;
