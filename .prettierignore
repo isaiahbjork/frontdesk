@@ -1,0 +1,9 @@
+node_modules
+.frontdesk
+console/dist
+console/public
+recordings
+sample
+docs
+package-lock.json
+*.md

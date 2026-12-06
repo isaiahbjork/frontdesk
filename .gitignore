@@ -1,0 +1,7 @@
+node_modules/
+.frontdesk/
+.env
+console/dist/
+console/public/data/
+*.log
+.DS_Store

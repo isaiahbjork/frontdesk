@@ -1,0 +1,49 @@
+{
+  "name": "frontdesk",
+  "version": "0.1.0",
+  "description": "AI drafts replies in a guest inbox (WhatsApp and booking sites), with prices computed in code and a person approving every send.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p console",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "frontdesk": "tsx src/cli.ts",
+    "sample": "tsx src/cli.ts sample",
+    "record": "tsx src/cli.ts record",
+    "replay": "tsx src/cli.ts replay",
+    "eval": "tsx src/cli.ts eval",
+    "serve": "tsx src/cli.ts serve",
+    "simulate": "tsx src/cli.ts simulate",
+    "console:build": "vite build console",
+    "console:dev": "vite console",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@hono/node-server": "^2.1.11",
+    "better-sqlite3": "^13.2.0",
+    "hono": "^4.13.23",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
