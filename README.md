@@ -59,7 +59,7 @@ flowchart LR
   K --> Y["replay and eval, no key"]
 ```
 
-`src/` is about 4,200 lines on top of handrail's runtime. The part that decides what a guest can be told (tools, rates, calendar, rules, the desk) is about 1,100.
+`src/` is about 4,600 lines on top of handrail's runtime. The part that decides what a guest can be told (tools, rates, calendar, rules, the desk) is about 1,200.
 
 | File | What it does |
 |---|---|
@@ -135,16 +135,17 @@ Each guest message is capped at $0.25 and 8 turns, and `record` stops past `FRON
 ## Running it on your own inbox
 
 - **WhatsApp.** Point the Meta app's webhook at `https://<your host>/webhooks/whatsapp` (a tunnel or reverse proxy to `npm run serve -- --ws live`), with `WHATSAPP_VERIFY_TOKEN` and `WHATSAPP_APP_SECRET` set. The server verifies the signature over the raw body before parsing, answers 200 at once, drops redeliveries by message id, and drafts one message at a time in the background. Delivery receipts update the sent messages.
-- **Booking sites.** With `BEDS24_TOKEN` set, `serve` polls the channel manager every minute: first bookings (new, changed and cancelled ones update the calendar, matched to houses by `room_id` in `business.yaml`), then guest messages. Approved replies are posted back. Messages for a booking the calendar doesn't know are logged, not answered. The field mappings are two functions, [`toBookings` and `toInbound`](src/channels/beds24.ts), which is where you would point it at Guesty or Hostaway instead.
-- **Alerts.** Set `ALERT_WEBHOOK_URL` (a Slack incoming webhook, or anything that takes `{"text": ...}`) and every handoff is posted the moment it happens, urgent ones flagged. A gas smell shouldn't wait for someone to open the console.
+- **Booking sites.** With `BEDS24_TOKEN` set, `serve` polls the channel manager every minute: first bookings (at startup every stay that hasn't ended, then whatever changed; new, changed and cancelled bookings update the calendar, matched to houses by `room_id` in `business.yaml` and to rows in `bookings.csv` by the channel manager's reference), then guest messages. Approved replies are posted back. Messages for a booking the calendar doesn't know are logged once, not answered. The field mappings are two functions, [`toBookings` and `toInbound`](src/channels/beds24.ts), which is where you would point it at Guesty or Hostaway instead.
+- **Alerts.** Set `ALERT_WEBHOOK_URL` (a Slack incoming webhook, or anything that takes `{"text": ...}`) and the team hears the moment something needs a person: every handoff (urgent ones flagged), a guest writing into a conversation a person has, and a voice note, photo or sticker with no text, which the assistant can't read and turns into a task. A gas smell shouldn't wait for someone to open the console.
 - **Sending.** Approved replies go to `.frontdesk/<workspace>/outbox/` as the exact request each channel would get, until you set `SEND_MODE=live` with `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` (and `BEDS24_TOKEN` for booking sites).
-- **Your business.** Everything the assistant knows is in one folder, passed with `--data DIR` (any workspace other than the sample ones runs on the real clock with that folder), validated at startup with the file and field of any mistake: [`business.yaml`](sample/business.yaml) (houses, seasons, rates, fees, channel rules), [`bookings.csv`](sample/bookings.csv), [`access.yaml`](sample/access.yaml) (door codes, kept out of the handbook so search can never return them) and [`handbook/`](sample/handbook), one markdown file per house with a section id on every heading.
+- **Your business.** Everything the assistant knows is in one folder, passed with `--data DIR` (any workspace other than the sample ones needs it, and runs on the real clock), validated at startup with the file and field of any mistake: [`business.yaml`](sample/business.yaml) (houses, seasons, rates, fees, channel rules), [`bookings.csv`](sample/bookings.csv), [`access.yaml`](sample/access.yaml) (door codes, kept out of the handbook so search can never return them) and [`handbook/`](sample/handbook), one markdown file per house with a section id on every heading.
 
 ## Limits
 
 - The recording covers one hand-written day: 60 messages, 39 conversations, six houses. Label a week of your own messages in `golden.yaml` before trusting the score on your inbox.
 - The WhatsApp payloads in the tests and the sample day are built from Meta's documented examples, not captured from a live number. The WhatsApp and channel-manager senders and the poller are tested against stubbed `fetch`, not live accounts. Templates for messaging a guest after the 24-hour window are not built; the console shows the draft as blocked instead. Webhook fields other than messages (template status, account updates) are acknowledged and ignored.
 - The channel-manager adapter follows Beds24's public API V2 description and has not been run against a Beds24 account.
+- The money checks are phrase lists, in English, German, French, Spanish and Italian, tested against the phrasings in [`test/rules.test.ts`](test/rules.test.ts). A phrasing nobody listed can get past them; the person approving every draft is the backstop, which is the point of the approval queue.
 - Handbook search is plain term scoring over a few dozen sections. It is fast and you can see exactly what came back, but a large handbook would want embeddings.
 - One process, one SQLite file, one message drafted at a time. The console has no user accounts: each decision is signed with the name the approver types, behind one bearer token. Put it behind your SSO before sharing it.
 - The eval checks what code can check. It does not grade tone, and it cannot tell a helpful answer from a correct but clumsy one; that is the approver's job.

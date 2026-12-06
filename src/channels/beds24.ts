@@ -174,11 +174,19 @@ export class Beds24Client implements Sender {
     return { success: true, data };
   }
 
-  /** Bookings changed in the last `maxAgeDays` days, every page (new, modified and cancelled). */
-  async pollBookings(maxAgeDays = 1): Promise<z.infer<typeof BookingsPage>> {
-    const since = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+  /**
+   * Bookings, every page. `{ modifiedSince }` for the ones changed since the last poll (new, modified,
+   * cancelled); `{ departingFrom }` for every stay that hasn't ended, to load the calendar at startup.
+   */
+  async pollBookings(
+    filter: { modifiedSince: Date } | { departingFrom: string },
+  ): Promise<z.infer<typeof BookingsPage>> {
+    const query =
+      "modifiedSince" in filter
+        ? `modifiedFrom=${encodeURIComponent(filter.modifiedSince.toISOString())}`
+        : `departureFrom=${filter.departingFrom}`;
     const data: Array<z.infer<typeof Beds24Booking>> = [];
-    let next: string | null = this.url(`/bookings?modifiedFrom=${encodeURIComponent(since)}`);
+    let next: string | null = this.url(`/bookings?${query}`);
     while (next) {
       const res = await (this.opts.fetch ?? fetch)(next, { headers: { token: this.opts.token } });
       if (!res.ok) throw new Error(`Channel manager bookings poll failed: HTTP ${res.status}`);

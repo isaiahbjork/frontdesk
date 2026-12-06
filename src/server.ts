@@ -12,6 +12,7 @@ import type { Model } from "./handrail/model.ts";
 import { createApp } from "./handrail/server.ts";
 import { recordTape } from "./handrail/tape.ts";
 import type { Message } from "./inbox.ts";
+import { localDate } from "./time.ts";
 
 /**
  * The live server: handrail's console API (bearer token, localhost only) plus the WhatsApp webhook.
@@ -98,16 +99,36 @@ export function webhookApp(
  * Booking-site messages arrive by polling the channel manager (it has no message webhook). Messages
  * already in the inbox are skipped; ingest drops repeats too. Returns the new messages.
  */
+/** What the poller remembers between polls: where the bookings feed is up to, and what it has warned about. */
+export interface PollState {
+  bookingsSince: Date | null;
+  warned: Set<number>;
+}
+export const newPollState = (): PollState => ({ bookingsSince: null, warned: new Set() });
+
 export async function pollChannelManager(
   desk: Desk,
   client: Pick<Beds24Client, "poll" | "pollBookings">,
   answer: (message: Message) => void,
+  state: PollState = newPollState(),
 ): Promise<Message[]> {
   // Bookings first, so a message from a booking made a minute ago finds it, and new bookings block their dates.
+  // The first poll loads every stay that hasn't ended; after that, only what changed since the last poll.
+  const started = desk.now();
+  const feed = await client.pollBookings(
+    state.bookingsSince
+      ? { modifiedSince: new Date(state.bookingsSince.getTime() - 5 * 60_000) }
+      : { departingFrom: localDate(started, desk.biz.config.time_zone) },
+  );
   const rooms = new Map(desk.biz.properties.flatMap((p) => (p.room_id ? [[p.room_id, p.id] as const] : [])));
-  const known = new Map(desk.allBookings().map((b) => [b.id, JSON.stringify(b)]));
-  for (const b of toBookings(await client.pollBookings(1), rooms))
-    if (known.get(b.id) !== JSON.stringify(b)) desk.addBooking(b);
+  const known = desk.allBookings();
+  for (const polled of toBookings(feed, rooms)) {
+    // The same booking may already be in bookings.csv under its own id: match it by the channel manager's reference.
+    const same = known.find((x) => x.channel !== "whatsapp" && x.channel_ref === polled.channel_ref);
+    const b = same ? { ...polled, id: same.id } : polled;
+    if (!same || JSON.stringify(same) !== JSON.stringify(b)) desk.addBooking(b);
+  }
+  state.bookingsSince = started;
 
   const page = await client.poll(1);
   const bookings = desk.allBookings();
@@ -117,9 +138,12 @@ export async function pollChannelManager(
   };
   const unknown = [
     ...new Set(
-      page.data.filter((m) => m.source === "guest" && !lookup(String(m.bookingId))).map((m) => m.bookingId),
+      page.data
+        .filter((m) => m.source === "guest" && !lookup(String(m.bookingId)) && !state.warned.has(m.bookingId))
+        .map((m) => m.bookingId),
     ),
   ];
+  for (const id of unknown) state.warned.add(id);
   if (unknown.length)
     console.warn(
       `Channel manager: guest messages for bookings not in the calendar, not answered: ${unknown.join(", ")}`,
@@ -193,11 +217,16 @@ export function serveDesk(opts: ServeOptions): {
     },
   });
 
+  const pollState = newPollState();
+  const poll = () =>
+    opts.channelManager &&
+    pollChannelManager(desk, opts.channelManager, answer, pollState).catch((error: unknown) =>
+      console.error(`Channel manager poll failed: ${error instanceof Error ? error.message : error}`),
+    );
+  if (opts.channelManager) void poll();
   const poller = opts.channelManager
     ? setInterval(() => {
-        pollChannelManager(desk, opts.channelManager!, answer).catch((error: unknown) =>
-          console.error(`Channel manager poll failed: ${error instanceof Error ? error.message : error}`),
-        );
+        void poll();
       }, 60_000)
     : null;
 

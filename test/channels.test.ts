@@ -100,12 +100,20 @@ describe("WhatsApp webhook", () => {
           type: "button",
           button: { text: "Yes, book it" },
         },
+        {
+          from: "12075550134",
+          id: "wamid.E",
+          timestamp: "1783771120",
+          type: "audio",
+          audio: { id: "m2", mime_type: "audio/ogg" },
+        },
       ]),
     );
     expect(parsed.messages.map((m) => [m.channel_message_id, m.text, m.name])).toEqual([
       ["wamid.A", "Is Dune free?", "Priya Raman"],
       ["wamid.B", "[photo] the stove", "Priya Raman"],
       ["wamid.D", "Yes, book it", "Priya Raman"],
+      ["wamid.E", "[voice message]", "Priya Raman"],
     ]);
     expect(parsed.messages[0]!.at.toISOString()).toBe("2026-07-11T11:58:00.000Z");
     expect(parsed.skipped).toEqual([{ id: "wamid.C", type: "reaction", reason: "reaction" }]);

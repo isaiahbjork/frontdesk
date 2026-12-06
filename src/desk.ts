@@ -32,8 +32,11 @@ export class Desk {
   readonly sender: Sender;
   readonly now: () => Date;
 
-  /** Called for every handoff a run creates, e.g. to alert the team in Slack. Not awaited; it must not throw. */
-  onHandoff?: (handoff: Handoff, conversation: Conversation) => void;
+  /**
+   * Called when the team should look now: every handoff, a guest writing into a conversation a person
+   * has, a voice note the assistant can't hear. E.g. posted to Slack. Not awaited; it must not throw.
+   */
+  alert?: (alert: Alert) => void;
 
   constructor(opts: { dir: string; biz: Business; sender?: Sender; now?: () => Date; fresh?: boolean }) {
     if (opts.fresh) rmSync(opts.dir, { recursive: true, force: true });
@@ -55,7 +58,8 @@ export class Desk {
   /** The bookings file plus every booking that arrived since; a later copy of a booking replaces the earlier one. */
   allBookings(): Booking[] {
     const byId = new Map<string, Booking>();
-    for (const b of [...this.biz.bookings, ...this.inbox.arrivals()]) byId.set(b.id, b);
+    for (const b of this.biz.bookings) byId.set(b.id, b);
+    for (const { arrived_at: _, ...b } of this.inbox.arrivals()) byId.set(b.id, b);
     return [...byId.values()];
   }
 
@@ -136,6 +140,8 @@ export class Desk {
         : "The guest opted out; nothing is drafted.";
     if (conv.status === "with_staff")
       return `A person has this conversation (${conv.status_reason ?? "taken over"}); nothing is drafted.`;
+    const media = mediaOnly(message.text);
+    if (media) return `A ${media} with no text: the assistant can't read it, so a person has a task.`;
     return null;
   }
 
@@ -181,6 +187,30 @@ export class Desk {
       });
       this.ledger.addStep(runId, { kind: "note", name: "no_run", status: "skipped", reason: skipped });
       this.inbox.setRun(message.id, runId);
+      const media = mediaOnly(message.text);
+      if (conv.status === "with_staff" && !isOptOut(message.text) && !isOptIn(message.text))
+        this.alert?.({
+          conversation: conv,
+          urgency: "today",
+          title: "new message in a conversation a person has",
+          text: message.text,
+        });
+      else if (media && conv.status === "ai") {
+        const channel = this.biz.config.channels[conv.channel]?.label ?? conv.channel;
+        const h = {
+          id: stableId("hand", message.id, "media"),
+          conversation_id: conv.id,
+          run_id: runId,
+          message_id: message.id,
+          category: "other",
+          urgency: "today",
+          summary: `${conv.guest} sent a ${media}. Open it in ${channel} and answer there.`,
+          created_at: at,
+        };
+        this.inbox.addHandoff(h);
+        this.note(conv.id, at, `Task for the team (other, today): ${h.summary}`);
+        this.alert?.(handoffAlert({ ...h, resolved_at: null, resolved_by: null }, conv));
+      }
       return {
         run: this.ledger.finishRun(runId, { status: "completed", summary: skipped }),
         approvals: [],
@@ -202,7 +232,7 @@ export class Desk {
     });
     this.inbox.setRun(message.id, result.run.id);
     for (const h of this.inbox.handoffs().filter((x) => x.run_id === result.run.id))
-      this.onHandoff?.(h, conv);
+      this.alert?.(handoffAlert(h, conv));
     return result;
   }
 
@@ -305,4 +335,24 @@ export class Desk {
   close(): void {
     this.ledger.close();
   }
+}
+
+export interface Alert {
+  conversation: Conversation;
+  urgency: string;
+  title: string;
+  text: string;
+}
+
+export const handoffAlert = (h: Handoff, conversation: Conversation): Alert => ({
+  conversation,
+  urgency: h.urgency,
+  title: `${h.category}, ${h.urgency}`,
+  text: h.summary,
+});
+
+/** "voice message" for a message that is only a media placeholder from the channel adapter, else null. */
+export function mediaOnly(text: string): string | null {
+  const m = text.trim().match(/^\[(voice message|video|sticker|photo|document[^\]]*|contact card[^\]]*)\]$/);
+  return m ? m[1]!.replace(/^document.*/, "document").replace(/^contact card.*/, "contact card") : null;
 }

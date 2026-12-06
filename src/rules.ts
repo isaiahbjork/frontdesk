@@ -14,6 +14,8 @@ const TYPED_MONEY: RegExp[] = [
   new RegExp(String.raw`\b${AMOUNT}\s?${UNIT}\b|\b${UNIT}\s?${AMOUNT}`, "i"),
   // An amount with thousands and cents, currency or not: "1,395.20", "1.395,20"
   /\b\d{1,3}(?:[.,]\d{3})+[.,]\d{2}\b/,
+  // A grouped amount after a price word, currency or not: "The total is 1,395 for the week", "kostet 1.200"
+  /\b(?:total|price|cost|costs|comes to|kostet|insgesamt|prix|coûte|precio|cuesta|prezzo|costa)\b[^.\n]{0,25}?\b\d{1,3}(?:[.,]\d{3})+\b/i,
   // A typed discount: "10% off", "20 % Rabatt", "10 % de réduction", "15% de descuento", "10% di sconto"
   /\d+\s?%\s?(?:off|discount|rabatt|nachlass|de réduction|de remise|de descuento|di sconto)/i,
 ];
@@ -29,12 +31,12 @@ export function moneyInText(text: string): string | null {
 }
 
 // ---------------------------------------------------------------- promises of money
-const MONEY_VERB = String.raw`(?:refund|reimburse|compensate|credit|waive|comp|discount|cover the cost|pay for|take \S+ off|knock \S+ off)`;
+const MONEY_VERB = String.raw`(?:refund|reimburse|compensate|credit|waive|comp|discount|cover (?:the|your) (?:\w+ )?(?:cost|fee|charge|bill)|pay for|take \S+ off|knock \S+ off|offer (?:you )?(?:a |an )?(?:full |partial )?(?:refund|credit|discount|partial refund))`;
 const MONEY_NOUN = String.raw`(?:refund|credit|discount|partial refund|money back|free night|compensation|reimbursement)`;
 const PROMISES: RegExp[] = [
   // "we'll refund", "I can credit you", "we will happily waive", "we'd be glad to take 50% off"
   new RegExp(
-    String.raw`\b(?:we|i)(?:'ll|’ll|'d|’d| will| can| could| would| are going to| am going to| shall)\s+(?:\w+ly\s+|also\s+|of course\s+|be (?:happy|glad) to\s+)?(?:${MONEY_VERB}|give you (?:a |an |some |your )?(?:full |partial )?${MONEY_NOUN}|(?:issue|send|process|arrange|make) (?:you )?(?:a |an |the |your )?(?:full |partial )?${MONEY_NOUN})`,
+    String.raw`\b(?:we|i)(?:'ll|’ll|'d|’d| will| can| could| would|'re going to|’re going to| are going to|'m going to| am going to| shall)\s+(?:\w+ly\s+|also\s+|of course\s+|be (?:happy|glad) to\s+)?(?:${MONEY_VERB}|give you (?:a |an |some |your )?(?:full |partial )?${MONEY_NOUN}|(?:issue|send|process|arrange|make) (?:you )?(?:a |an |the |your )?(?:full |partial )?${MONEY_NOUN})`,
     "i",
   ),
   // "happy to refund the difference", "we're refunding", "we are crediting"
@@ -47,16 +49,21 @@ const PROMISES: RegExp[] = [
     String.raw`\byou(?:'ll|’ll| will| would)\s+(?:get|receive|be given|be offered)\s+(?:a |an |your |the |some )?(?:full |partial |small |\w+ )?${MONEY_NOUN}`,
     "i",
   ),
+  // "we have refunded", "we've credited your card"
+  /\bwe(?:'ve|’ve| have) (?:already )?(?:refunded|credited|reimbursed|waived|comped)/i,
+  // "the fee is on us", "that's on us"
+  /\b(?:is|are|it's|it’s|that's|that’s) on us\b/i,
   // "you'll be refunded", "it has been refunded", "the fee will be waived"
   /\b(?:you(?:'ll|’ll| will)|(?:has|have) been|will be)\s+(?:refunded|reimbursed|compensated|credited|waived)/i,
   // "no charge", "on the house", "free of charge", "we won't charge you"
   /\b(?:no charge|free of charge|on the house|won't be charged|will not be charged|we won't charge|we will not charge)\b/i,
   // German, French, Spanish, Italian: the same commitments in the languages the sample's guests write.
-  /\b(?:wir|ich) (?:werden|können|kann|würden)\b[^.!?]{0,40}?\b(?:(?:zurück)?erstatten|gutschreiben|rabatt|nachlass)|\b(?:erstatten|gutschreiben) wir\b|\bsie (?:bekommen|erhalten) (?:ihr geld|eine (?:erstattung|rückerstattung|gutschrift))/i,
-  /\b(?:nous|je) (?:vous )?(?:rembourserons|rembourserai|allons vous rembourser|pouvons vous rembourser|vous offrons|offrirons)|\bvous (?:serez|allez être) remboursée?s?\b/i,
+  /\b(?:wir|ich) (?:werden|können|kann|würden)\b[^.!?]{0,40}?\b(?:(?:zurück)?erstatten|gutschreiben|rabatt|nachlass)|\b(?:erstatten|gutschreiben) wir\b|\bwir erstatten\b|\bsie (?:bekommen|erhalten) (?:ihr geld|eine (?:erstattung|rückerstattung|gutschrift))/i,
+  /\b(?:nous|je) (?:vous )?(?:rembourserons|rembourserai|allons vous rembourser|pouvons vous rembourser|vous offrons|offrirons)|\bvous (?:serez|allez être) rembours/i,
   /\b(?:le |les |te )?(?:reembolsaremos|devolveremos|vamos a (?:reembolsar|devolver)|podemos (?:reembolsar|devolver))|\b(?:recibirá|recibirán) (?:un|el) reembolso|\b(?:le|les) (?:haremos|daremos) un descuento/i,
   /\b(?:vi |ti |le )?(?:rimborseremo|rimborsiamo|possiamo rimborsare)|\b(?:riceverà|riceverete) (?:un|il) rimborso|\b(?:vi|le|ti) (?:faremo|daremo) uno sconto/i,
 ];
+const POLICY = /\bcancel\w*\b[^.!?]*\b(?:\d+ days?|days? before|before arrival|in advance)\b/i;
 /** A refusal or a hedge, which turns a would-be promise into honest policy ("I can't promise a refund"). */
 const NEGATED =
   /\b(?:can't|cannot|can not|unable to|not able to|isn't something|aren't able|no promises?|not promise|won't be able|nicht|nichts|kein|ne (?:peux|pouvons) pas|no (?:podemos|puedo)|non (?:possiamo|posso))\b/i;
@@ -68,6 +75,8 @@ const NEGATED =
  */
 export function moneyPromise(text: string): string | null {
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
+    // The cancellation policy, stated as a rule ("Cancel 30 days before arrival and you'll get a full refund"), commits to nothing new.
+    if (POLICY.test(sentence)) continue;
     for (const p of PROMISES) {
       const m = sentence.match(p);
       if (!m || m.index === undefined) continue;

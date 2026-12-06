@@ -303,7 +303,9 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
           );
       }
       // In both phases: an edit that drops {{quote}}, or adds one to a draft without a quote, is refused.
-      if (!!input.quote_id !== input.body.includes("{{quote}}"))
+      const slots = input.body.split("{{quote}}").length - 1;
+      if (slots > 1) throw new ToolError("Put {{quote}} in the body once; the breakdown goes in one place.");
+      if (!!input.quote_id !== (slots === 1))
         throw new ToolError(
           input.quote_id
             ? "The body needs {{quote}} on its own line where the price goes."

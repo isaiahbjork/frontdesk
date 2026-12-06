@@ -488,17 +488,17 @@ h2 {
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 0;
   padding: 10px;
   border-bottom: 1px solid var(--line);
 }
 .filters button {
-  padding: 4px 7px;
+  padding: 4px 6px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .filters button.on {
   background: #1d1d1d;

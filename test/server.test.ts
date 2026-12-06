@@ -6,7 +6,7 @@ import { Business } from "../src/business.ts";
 import { sign } from "../src/channels/whatsapp.ts";
 import { Desk } from "../src/desk.ts";
 import type { Beds24Page } from "../src/channels/beds24.ts";
-import { pollChannelManager, serveDesk } from "../src/server.ts";
+import { newPollState, pollChannelManager, serveDesk } from "../src/server.ts";
 import { createTestModel, TEST_MODEL } from "../src/test-model.ts";
 
 const biz = new Business(join(import.meta.dirname, "../sample"));
@@ -145,11 +145,12 @@ describe("the console API", () => {
 });
 
 describe("the channel-manager poller", () => {
-  it("adds new and cancelled bookings to the calendar, then ingests guest messages once and answers each", async () => {
+  it("loads the calendar, applies new and cancelled bookings, then ingests guest messages once and answers each", async () => {
+    const filters: unknown[] = [];
     const bookings = {
       success: true,
       data: [
-        // A new Airbnb booking at Dune Cottage (room 310202), and B-2347's dates freed by a cancellation.
+        // A new Airbnb booking at Dune Cottage (room 310202) ...
         {
           id: 88001,
           roomId: 310202,
@@ -161,6 +162,19 @@ describe("the channel-manager poller", () => {
           lastName: "Lund",
           referer: "Airbnb",
         },
+        // ... B-2347 in bookings.csv (channel reference 77012347), cancelled ...
+        {
+          id: 77012347,
+          roomId: 310202,
+          status: "cancelled",
+          arrival: "2026-08-08",
+          departure: "2026-08-15",
+          numAdult: 6,
+          firstName: "Ruth",
+          lastName: "Ng",
+          referer: "Booking.com",
+        },
+        // ... and a room that isn't one of ours.
         { id: 88002, roomId: 999, status: "confirmed", arrival: "2026-08-20", departure: "2026-08-23" },
       ],
     };
@@ -185,13 +199,24 @@ describe("the channel-manager poller", () => {
       ],
     };
     const answered: string[] = [];
-    const client = { poll: async () => page, pollBookings: async () => bookings };
-    const first = await pollChannelManager(desk, client, (m) => answered.push(m.text));
+    const client = {
+      poll: async () => page,
+      pollBookings: async (f: unknown) => (filters.push(f), bookings),
+    };
+    expect(desk.calendar.conflicts("dune", "2026-08-09", "2026-08-12").map((b) => b.id)).toEqual(["B-2347"]);
+    const state = newPollState();
+    const first = await pollChannelManager(desk, client, (m) => answered.push(m.text), state);
     expect(first.map((m) => [m.conversation_id, m.text])).toEqual([["airbnb:88001", "Is there a crib?"]]);
     expect(desk.calendar.conflicts("dune", "2026-08-21", "2026-08-22").map((b) => b.id)).toEqual([
       "CM-88001",
     ]);
-    expect(await pollChannelManager(desk, client, (m) => answered.push(m.text))).toEqual([]);
+    expect(desk.calendar.conflicts("dune", "2026-08-09", "2026-08-12")).toEqual([]);
+    expect(await pollChannelManager(desk, client, (m) => answered.push(m.text), state)).toEqual([]);
     expect(answered).toEqual(["Is there a crib?"]);
+    expect(filters).toEqual([
+      { departingFrom: "2026-07-11" },
+      { modifiedSince: new Date("2026-07-11T11:55:00Z") },
+    ]);
+    expect([...state.warned]).toEqual([424242]);
   });
 });

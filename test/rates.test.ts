@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Business } from "../src/business.ts";
+import { Business, parseCsv } from "../src/business.ts";
 import { Calendar } from "../src/calendar.ts";
 import { money, priceStay, renderQuote, ruleProblems } from "../src/rates.ts";
 
@@ -170,6 +170,16 @@ describe("bookings from the channel manager", () => {
     const cancelled = { ...biz.bookings.find((b) => b.id === "B-2347")!, status: "cancelled" as const };
     const cal = new Calendar(biz, () => [cancelled]);
     expect(cal.conflicts("dune", "2026-08-08", "2026-08-15")).toEqual([]);
+  });
+});
+
+describe("CSV files from a channel export", () => {
+  it("keep quoted commas, quotes and line breaks inside a field", () => {
+    expect(parseCsv('id,guest,note\nB-1,"Smith, Jo","said ""hi""\nat 4"\r\nB-2,Ana,\n')).toEqual([
+      ["id", "guest", "note"],
+      ["B-1", "Smith, Jo", 'said "hi"\nat 4'],
+      ["B-2", "Ana", ""],
+    ]);
   });
 });
 

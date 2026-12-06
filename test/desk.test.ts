@@ -406,7 +406,7 @@ describe("alerting the team", () => {
   it("posts every handoff to the alert webhook as it happens, urgent ones flagged", async () => {
     const { desk, receive } = setup();
     const posted: Array<{ url: string; text: string }> = [];
-    desk.onHandoff = alertWebhook("https://hooks.example/alerts", biz, async (url, init) => {
+    desk.alert = alertWebhook("https://hooks.example/alerts", biz, async (url, init) => {
       posted.push({ url: String(url), text: (JSON.parse(String(init!.body)) as { text: string }).text });
       return new Response("ok");
     });
@@ -427,5 +427,85 @@ describe("alerting the team", () => {
         text: "URGENT · Owen Price (Vrbo) · safety, urgent\nGas smell at Lantern Cabin; guests told to leave and call 911.",
       },
     ]);
+  });
+});
+
+describe("what the assistant can't read, and messages a person should see", () => {
+  it("turns a voice note into a task for the team, with an alert, and no model call", async () => {
+    const { desk, receive } = setup();
+    const alerts: string[] = [];
+    desk.alert = (a) => alerts.push(`${a.urgency} ${a.title}: ${a.text}`);
+    const none = scriptedModel([]);
+    const r = await desk.answer(receive(PRIYA, "[voice message]"), {
+      model: none,
+      modelId: MODEL,
+      mode: "test",
+    });
+    expect(r.skipped).toMatch(/A voice message with no text/);
+    expect(desk.inbox.handoffs(`wa:${PRIYA}`).map((h) => h.summary)).toEqual([
+      "12075550134 sent a voice message. Open it in WhatsApp and answer there.",
+    ]);
+    expect(desk.inbox.conversation(`wa:${PRIYA}`).status).toBe("ai");
+    expect(alerts).toEqual([
+      "today other, today: 12075550134 sent a voice message. Open it in WhatsApp and answer there.",
+    ]);
+    expect(none.requests).toEqual([]);
+  });
+
+  it("alerts the team when a guest writes into a conversation a person has", async () => {
+    const { desk, receive } = setup();
+    const alerts: string[] = [];
+    desk.alert = (a) => alerts.push(`${a.title}: ${a.text}`);
+    desk.inbox.ensureConversation({
+      id: `wa:${PRIYA}`,
+      channel: "whatsapp",
+      guest: "Priya Raman",
+      handle: PRIYA,
+      booking_id: null,
+    });
+    desk.takeOver(`wa:${PRIYA}`, "Maya");
+    await desk.answer(receive(PRIYA, "The gas smell is stronger now"), {
+      model: scriptedModel([]),
+      modelId: MODEL,
+      mode: "test",
+    });
+    expect(alerts).toEqual(["new message in a conversation a person has: The gas smell is stronger now"]);
+  });
+});
+
+describe("the quote slot", () => {
+  it("must appear exactly once in a draft, and an edit can't drop it", async () => {
+    const { desk, receive } = setup();
+    const q = priceStay(biz, dune);
+    const { model } = await answer(desk, receive(PRIYA, "Dune Jul 17-20?"), [
+      [call("quote_stay", dune)],
+      [
+        call(
+          "draft_reply",
+          { intent: "quote", language: "en", body: "{{quote}}\n\n{{quote}}", quote_id: q.id, sources: [] },
+          "twice",
+        ),
+      ],
+      [
+        call("draft_reply", {
+          intent: "quote",
+          language: "en",
+          body: "Hi Priya,\n\n{{quote}}\n\nKittiwake Stays",
+          quote_id: q.id,
+          sources: [],
+        }),
+      ],
+    ]);
+    expect(resultFor(model, "twice")).toBe(
+      "Put {{quote}} in the body once; the breakdown goes in one place.",
+    );
+    const [approval] = desk.ledger.approvals();
+    await expect(
+      desk.decide(approval!.id, {
+        action: "approve",
+        by: "Maya",
+        input: { body: "Hi Priya, see you soon!" },
+      }),
+    ).rejects.toThrow(/Cannot approve: The body needs \{\{quote\}\} on its own line/);
   });
 });

@@ -59,6 +59,10 @@ const Message = z
           .optional(),
       })
       .optional(),
+    video: z.object({ caption: z.string().optional(), id: z.string() }).optional(),
+    contacts: z
+      .array(z.object({ name: z.object({ formatted_name: z.string() }).partial().optional() }).passthrough())
+      .optional(),
     location: z
       .object({
         latitude: z.number(),
@@ -73,7 +77,8 @@ const Message = z
 const Status = z
   .object({
     id: z.string(),
-    status: z.enum(["sent", "delivered", "read", "failed"]),
+    // sent, delivered, read and failed today; any new value is stored as it comes rather than refused.
+    status: z.string(),
     timestamp: z.string(),
     recipient_id: z.string(),
     errors: z.array(z.object({ code: z.number(), title: z.string() }).passthrough()).optional(),
@@ -111,7 +116,7 @@ export type WebhookPayload = z.infer<typeof WebhookPayload>;
 
 export interface StatusUpdate {
   channel_message_id: string;
-  status: "sent" | "delivered" | "read" | "failed";
+  status: string;
   at: Date;
   error?: string;
 }
@@ -181,6 +186,14 @@ function textOf(m: z.infer<typeof Message>): string | null {
       return `[photo]${m.image?.caption ? ` ${m.image.caption}` : ""}`;
     case "document":
       return `[document${m.document?.filename ? `: ${m.document.filename}` : ""}]${m.document?.caption ? ` ${m.document.caption}` : ""}`;
+    case "audio":
+      return "[voice message]";
+    case "video":
+      return `[video]${m.video?.caption ? ` ${m.video.caption}` : ""}`;
+    case "sticker":
+      return "[sticker]";
+    case "contacts":
+      return `[contact card${m.contacts?.[0]?.name?.formatted_name ? `: ${m.contacts[0].name.formatted_name}` : ""}]`;
     case "location":
       return `[location] ${[m.location?.name, m.location?.address].filter(Boolean).join(", ") || `${m.location?.latitude}, ${m.location?.longitude}`}`;
     default:

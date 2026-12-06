@@ -15,6 +15,7 @@ describe("prices the model typed", () => {
     ["The total is 1,395.20 for the three nights.", "1,395.20"],
     ["Weekly stays get 10% off.", "10% off"],
     ["Wir geben 10 % Rabatt.", "10 % Rabatt"],
+    ["The total is 1,395 for the week.", "total is 1,395"],
   ])("finds %j", (text, found) => {
     expect(moneyInText(text)).toBe(found);
   });
@@ -46,6 +47,13 @@ describe("promises of money", () => {
     "Nous vous rembourserons la nuit.",
     "Le reembolsaremos la limpieza.",
     "Vi rimborseremo la pulizia.",
+    "We'll cover the cleaning fee.",
+    "The fee is on us.",
+    "We have refunded the deposit.",
+    "We're going to refund you tomorrow.",
+    "We can offer a partial refund.",
+    "Wir erstatten Ihnen die Reinigung.",
+    "Vous serez remboursé demain.",
   ])("catches %j", (text) => {
     expect(moneyPromise(text)).not.toBeNull();
   });
@@ -56,6 +64,7 @@ describe("promises of money", () => {
     "Cancel 30 or more days before arrival and the payment is refunded in full.",
     "We can post it to you, with postage charged at cost.",
     "Wir können leider nichts erstatten.",
+    "Cancel 30 days before arrival and you'll get a full refund.",
   ])("lets %j through", (text) => {
     expect(moneyPromise(text)).toBeNull();
   });

@@ -81,8 +81,15 @@ function settableClock(start = new Date()) {
 const SAMPLE_WORKSPACES = new Set(["sample", "recorded", "replay"]);
 const isSample = (name: string) => SAMPLE_WORKSPACES.has(name);
 /** Any other workspace is a real inbox: the business folder from --data (or $FRONTDESK_DATA), and the real clock. */
-const businessDir = (name: string) =>
-  isSample(name) ? SAMPLE : resolve(flags.data ?? process.env.FRONTDESK_DATA ?? SAMPLE);
+function businessDir(name: string): string {
+  if (isSample(name)) return SAMPLE;
+  const dir = flags.data ?? process.env.FRONTDESK_DATA;
+  if (!dir)
+    throw new Error(
+      `Workspace "${name}" is a real inbox and needs --data DIR (or FRONTDESK_DATA): the folder with your business.yaml, bookings.csv, access.yaml and handbook/. The sample business is only for the sample, recorded and replay workspaces.`,
+    );
+  return resolve(dir);
+}
 
 function openDesk(name: string, opts: { fresh?: boolean; now?: () => Date } = {}): Desk {
   const dir = wsDir(name);
@@ -348,7 +355,7 @@ async function serve(name: string): Promise<number> {
     now: () => new Date(Date.now() + offset),
     sender: senderFromEnv(process.env, join(dir, "outbox")),
   });
-  if (process.env.ALERT_WEBHOOK_URL) desk.onHandoff = alertWebhook(process.env.ALERT_WEBHOOK_URL, desk.biz);
+  if (process.env.ALERT_WEBHOOK_URL) desk.alert = alertWebhook(process.env.ALERT_WEBHOOK_URL, desk.biz);
   // The sample's signing secret is public; it is never accepted on a live inbox or when sending for real.
   const sampleSecretOk = !live && process.env.SEND_MODE !== "live";
   const server = serveDesk({
