@@ -299,7 +299,7 @@ export function buildTools(biz: Business): Tool<DeskApp>[] {
       const sentAt = app.now();
       const sent = await app.sender.send(app.conversation, text, sentAt);
       app.inbox.addMessage({
-        id: stableId("out", app.approvalId, text),
+        id: stableId("out", app.message.id, text),
         conversation_id: app.conversation.id,
         direction: "out",
         at: sentAt.toISOString(),
