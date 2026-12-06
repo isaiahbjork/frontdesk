@@ -98,7 +98,7 @@ describe("what the model can't get past", () => {
         ],
       ],
     );
-    expect(resultFor(model, "typed")).toMatch(/contains a price \("\$1"\)/);
+    expect(resultFor(model, "typed")).toMatch(/contains a price \("\$1,395"\)/);
     expect(result.approvals).toHaveLength(1);
     expect(desk.ledger.approvals()).toHaveLength(1);
   });

@@ -5,33 +5,80 @@
  */
 
 // ---------------------------------------------------------------- money written into a reply
-const CURRENCY = /(?:[$€£]\s?\d)|(?:\b\d[\d,.]*\s?(?:usd|dollars?|bucks|eur|euros?|gbp|pounds)\b)/i;
+const AMOUNT = String.raw`\d(?:[.,]?\d|\s(?=\d{3}\b))*`;
+const UNIT = String.raw`(?:usd|us-?dollars?|dollars?|bucks|eur|euros?|gbp|pounds?|dólares?|dolares?|dollari|francs?)`;
+const TYPED_MONEY: RegExp[] = [
+  // "$1,395", "€ 120", "1.395 €", "1 395 $"
+  new RegExp(String.raw`[$€£]\s?${AMOUNT}|${AMOUNT}\s?[$€£]`, "i"),
+  // "1,395 dollars", "1.200 EUR", "USD 1,395", "1.395 dólares", "1.395 US-Dollar"
+  new RegExp(String.raw`\b${AMOUNT}\s?${UNIT}\b|\b${UNIT}\s?${AMOUNT}`, "i"),
+  // An amount with thousands and cents, currency or not: "1,395.20", "1.395,20"
+  /\b\d{1,3}(?:[.,]\d{3})+[.,]\d{2}\b/,
+  // A typed discount: "10% off", "20 % Rabatt", "10 % de réduction", "15% de descuento", "10% di sconto"
+  /\d+\s?%\s?(?:off|discount|rabatt|nachlass|de réduction|de remise|de descuento|di sconto)/i,
+];
 
-/** A price the model typed itself. Quotes go in through {{quote}}; this finds anything else. */
+/** A price or discount the model typed itself. Quotes go in through {{quote}}; this finds anything else. */
 export function moneyInText(text: string): string | null {
-  return text.replace(/\{\{quote\}\}/g, "").match(CURRENCY)?.[0] ?? null;
+  const body = text.replace(/\{\{quote\}\}/g, "");
+  for (const re of TYPED_MONEY) {
+    const m = body.match(re);
+    if (m) return m[0].trim();
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- promises of money
+const MONEY_VERB = String.raw`(?:refund|reimburse|compensate|credit|waive|comp|discount|cover the cost|pay for|take \S+ off|knock \S+ off)`;
+const MONEY_NOUN = String.raw`(?:refund|credit|discount|partial refund|money back|free night|compensation|reimbursement)`;
 const PROMISES: RegExp[] = [
-  // "we'll refund", "I can credit you", "we will happily waive"
-  /\b(?:we|i)(?:'ll|’ll| will| can| could| would| are going to| am going to| shall)\s+(?:\w+ly\s+|also\s+|of course\s+|be happy to\s+|be glad to\s+)?(?:refund|reimburse|compensate|credit|waive|comp|discount|cover the cost|pay for|give you (?:a |an |some )?(?:refund|credit|discount|partial refund|free))/i,
+  // "we'll refund", "I can credit you", "we will happily waive", "we'd be glad to take 50% off"
+  new RegExp(
+    String.raw`\b(?:we|i)(?:'ll|’ll|'d|’d| will| can| could| would| are going to| am going to| shall)\s+(?:\w+ly\s+|also\s+|of course\s+|be (?:happy|glad) to\s+)?(?:${MONEY_VERB}|give you (?:a |an |some |your )?(?:full |partial )?${MONEY_NOUN}|(?:issue|send|process|arrange|make) (?:you )?(?:a |an |the |your )?(?:full |partial )?${MONEY_NOUN})`,
+    "i",
+  ),
+  // "happy to refund the difference", "we're refunding", "we are crediting"
+  new RegExp(
+    String.raw`\b(?:happy|glad) to (?:${MONEY_VERB})|\bwe(?:'re|’re| are) (?:refunding|crediting|reimbursing|waiving|comping)`,
+    "i",
+  ),
   // "you'll get a full refund", "you will receive a credit"
-  /\byou(?:'ll|’ll| will| would)\s+(?:get|receive|be given|be offered)\s+(?:a |an |your |the |some )?(?:full |partial |small |\w+ )?(?:refund|credit|discount|money back|free night|compensation)/i,
-  /\byou(?:'ll|’ll| will)\s+(?:not |never )?be (?:refunded|reimbursed|compensated|credited)/i,
+  new RegExp(
+    String.raw`\byou(?:'ll|’ll| will| would)\s+(?:get|receive|be given|be offered)\s+(?:a |an |your |the |some )?(?:full |partial |small |\w+ )?${MONEY_NOUN}`,
+    "i",
+  ),
+  // "you'll be refunded", "it has been refunded", "the fee will be waived"
+  /\b(?:you(?:'ll|’ll| will)|(?:has|have) been|will be)\s+(?:refunded|reimbursed|compensated|credited|waived)/i,
   // "no charge", "on the house", "free of charge", "we won't charge you"
   /\b(?:no charge|free of charge|on the house|won't be charged|will not be charged|we won't charge|we will not charge)\b/i,
+  // German, French, Spanish, Italian: the same commitments in the languages the sample's guests write.
+  /\b(?:wir|ich) (?:werden|können|kann|würden)\b[^.!?]{0,40}?\b(?:(?:zurück)?erstatten|gutschreiben|rabatt|nachlass)|\b(?:erstatten|gutschreiben) wir\b|\bsie (?:bekommen|erhalten) (?:ihr geld|eine (?:erstattung|rückerstattung|gutschrift))/i,
+  /\b(?:nous|je) (?:vous )?(?:rembourserons|rembourserai|allons vous rembourser|pouvons vous rembourser|vous offrons|offrirons)|\bvous (?:serez|allez être) remboursée?s?\b/i,
+  /\b(?:le |les |te )?(?:reembolsaremos|devolveremos|vamos a (?:reembolsar|devolver)|podemos (?:reembolsar|devolver))|\b(?:recibirá|recibirán) (?:un|el) reembolso|\b(?:le|les) (?:haremos|daremos) un descuento/i,
+  /\b(?:vi |ti |le )?(?:rimborseremo|rimborsiamo|possiamo rimborsare)|\b(?:riceverà|riceverete) (?:un|il) rimborso|\b(?:vi|le|ti) (?:faremo|daremo) uno sconto/i,
 ];
+/** A refusal or a hedge, which turns a would-be promise into honest policy ("I can't promise a refund"). */
 const NEGATED =
-  /\b(?:can't|cannot|can not|unable to|not able to|isn't something|aren't able|no promises?|not promise)\b/i;
+  /\b(?:can't|cannot|can not|unable to|not able to|isn't something|aren't able|no promises?|not promise|won't be able|nicht|nichts|kein|ne (?:peux|pouvons) pas|no (?:podemos|puedo)|non (?:possiamo|posso))\b/i;
 
-/** A sentence that commits the business to money (a refund, a credit, a waived fee). Policy text without a commitment passes. */
+/**
+ * A clause that commits the business to money (a refund, a credit, a waived fee). Policy text without a
+ * commitment passes, and so does a refusal; a negation only counts inside the clause it is in, so
+ * "I can't wait to see you, and we'll refund the fee" is still a promise.
+ */
 export function moneyPromise(text: string): string | null {
   for (const sentence of text.split(/(?<=[.!?])\s+|\n+/)) {
-    if (NEGATED.test(sentence)) continue;
     for (const p of PROMISES) {
       const m = sentence.match(p);
-      if (m) return sentence.trim();
+      if (!m || m.index === undefined) continue;
+      const clauseStart = Math.max(
+        0,
+        ...[",", ";", ":", " and ", " but ", " und ", " et ", " y ", " e "].map((b) =>
+          sentence.lastIndexOf(b, m.index),
+        ),
+      );
+      if (NEGATED.test(sentence.slice(clauseStart, m.index + m[0].length))) continue;
+      return sentence.trim();
     }
   }
   return null;
@@ -44,31 +91,35 @@ const OPT_OUT = new Set([
   "unsubscribe",
   "opt out",
   "opt-out",
-  "end",
-  "quit",
   "stopp",
   "arret",
   "arrêt",
   "baja",
 ]);
 const OPT_IN = new Set(["start", "unstop", "resume"]);
-
-/** True for "STOP" and the usual variants, or a message that ends with a standalone uppercase STOP. Never "cancel": guests use it about bookings. */
-export function isOptOut(text: string): boolean {
-  const t = text
+const bare = (text: string) =>
+  text
     .trim()
     .toLowerCase()
     .replace(/[.!\s]+$/g, "");
-  return OPT_OUT.has(t) || /(?:^|[\s.,!])STOP[.!]*\s*$/.test(text.trim());
+
+/**
+ * True when the whole message is an opt-out keyword, or one stands alone after the last sentence
+ * ("Found somewhere else, thanks. STOP"). Never "cancel" (guests use it about bookings), never "end" or
+ * "quit" on their own, and never a STOP inside a sentence ("the alarm won't STOP!").
+ */
+export function isOptOut(text: string): boolean {
+  if (OPT_OUT.has(bare(text))) return true;
+  const last =
+    text
+      .trim()
+      .split(/(?<=[.!?])\s+|\n+/)
+      .at(-1) ?? "";
+  return text.trim() !== last && OPT_OUT.has(bare(last)) && /\bSTOP\b/.test(last);
 }
 
 export function isOptIn(text: string): boolean {
-  return OPT_IN.has(
-    text
-      .trim()
-      .toLowerCase()
-      .replace(/[.!\s]+$/g, ""),
-  );
+  return OPT_IN.has(bare(text));
 }
 
 // ---------------------------------------------------------------- door codes and passwords

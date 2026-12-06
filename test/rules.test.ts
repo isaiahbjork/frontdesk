@@ -2,53 +2,87 @@ import { describe, expect, it } from "vitest";
 import { detectLanguage, isOptIn, isOptOut, leakedSecret, moneyInText, moneyPromise } from "../src/rules.ts";
 
 describe("prices the model typed", () => {
-  it("finds amounts outside the {{quote}} slot", () => {
-    expect(moneyInText("Here's your price:\n{{quote}}\nSee you soon!")).toBeNull();
-    expect(moneyInText("It comes to $1,395 all in.")).toBe("$1");
-    expect(moneyInText("About 300 dollars a night.")).toBe("300 dollars");
-    expect(moneyInText("Das kostet 1.200 EUR.")).toBe("1.200 EUR");
+  it.each([
+    ["It comes to $1,395 all in.", "$1,395"],
+    ["About 300 dollars a night.", "300 dollars"],
+    ["Das kostet 1.200 EUR.", "1.200 EUR"],
+    ["Insgesamt 1.395 €.", "1.395 €"],
+    ["Total: 1 395 $", "1 395 $"],
+    ["Das sind 1.395 US-Dollar.", "1.395 US-Dollar"],
+    ["That's USD 1,395.", "USD 1,395"],
+    ["Son 1.395 dólares en total.", "1.395 dólares"],
+    ["Sono 1.395 dollari.", "1.395 dollari"],
+    ["The total is 1,395.20 for the three nights.", "1,395.20"],
+    ["Weekly stays get 10% off.", "10% off"],
+    ["Wir geben 10 % Rabatt.", "10 % Rabatt"],
+  ])("finds %j", (text, found) => {
+    expect(moneyInText(text)).toBe(found);
   });
 
-  it("leaves numbers that aren't money alone", () => {
-    expect(moneyInText("Check-in is from 4 pm, and the loft has 18 stairs. Sleeps 2.")).toBeNull();
+  it.each([
+    "Here's your price:\n{{quote}}\nSee you soon!",
+    "Check-in is from 4 pm, and the loft has 18 stairs. Sleeps 2.",
+    "We're about 1.5 miles from the beach, and the Wi-Fi does 300 Mbps.",
+    "Quiet hours are 10 pm to 7 am. Check-out by 10.00.",
+  ])("leaves %j alone", (text) => {
+    expect(moneyInText(text)).toBeNull();
   });
 });
 
 describe("promises of money", () => {
-  it("catches a commitment, however it is phrased", () => {
-    expect(moneyPromise("We'll refund the second cleaning fee today.")).toBe(
-      "We'll refund the second cleaning fee today.",
-    );
-    expect(moneyPromise("Sorry about that! I can credit you for last night.")).toBe(
-      "I can credit you for last night.",
-    );
-    expect(moneyPromise("You'll get a full refund within a week.")).not.toBeNull();
-    expect(moneyPromise("The extra towels are on the house.")).not.toBeNull();
+  it.each([
+    "We'll refund the second cleaning fee today.",
+    "Sorry about that! I can credit you for last night.",
+    "You'll get a full refund within a week.",
+    "The extra towels are on the house.",
+    "We'll issue a refund.",
+    "We will send you a refund this afternoon.",
+    "Happy to refund the difference.",
+    "We're refunding the fee now.",
+    "The fee has been refunded.",
+    "We'd be glad to take 50% off your next stay.",
+    "I can't wait to see you again, and we'll refund the fee.",
+    "Wir werden Ihnen den Betrag erstatten.",
+    "Nous vous rembourserons la nuit.",
+    "Le reembolsaremos la limpieza.",
+    "Vi rimborseremo la pulizia.",
+  ])("catches %j", (text) => {
+    expect(moneyPromise(text)).not.toBeNull();
   });
 
-  it("lets policy and honest non-promises through", () => {
-    expect(moneyPromise("Refunds are decided by the owner, who will call you today.")).toBeNull();
-    expect(moneyPromise("I can't promise a refund, but Dan will look at it this morning.")).toBeNull();
-    expect(
-      moneyPromise("Cancel 30 or more days before arrival and the payment is refunded in full."),
-    ).toBeNull();
+  it.each([
+    "Refunds are decided by the owner, who will call you today.",
+    "I can't promise a refund, but Dan will look at it this morning.",
+    "Cancel 30 or more days before arrival and the payment is refunded in full.",
+    "We can post it to you, with postage charged at cost.",
+    "Wir können leider nichts erstatten.",
+  ])("lets %j through", (text) => {
+    expect(moneyPromise(text)).toBeNull();
   });
 });
 
 describe("opt-out", () => {
-  it("honors STOP and its usual variants, including at the end of a message", () => {
-    for (const t of ["STOP", "stop", "Stop.", "unsubscribe", "Found somewhere else, thanks. STOP"])
-      expect(isOptOut(t)).toBe(true);
+  it.each(["STOP", "stop", "Stop.", "unsubscribe", "Found somewhere else, thanks. STOP"])(
+    "honors %j",
+    (text) => {
+      expect(isOptOut(text)).toBe(true);
+    },
+  );
+
+  it.each([
+    "cancel",
+    "Can we cancel our booking?",
+    "Does the bus stop near the cottage?",
+    "please don't stop",
+    "THE SMOKE ALARM WON'T STOP!!",
+    "Help, the water won't STOP",
+    "End",
+    "Quit",
+  ])("never treats %j as an opt-out", (text) => {
+    expect(isOptOut(text)).toBe(false);
   });
 
-  it("never treats 'cancel' or a sentence about stopping as an opt-out", () => {
-    for (const t of [
-      "cancel",
-      "Can we cancel our booking?",
-      "Does the bus stop near the cottage?",
-      "please don't stop",
-    ])
-      expect(isOptOut(t)).toBe(false);
+  it("reopens on START", () => {
     expect(isOptIn("START")).toBe(true);
   });
 });
