@@ -1,0 +1,23 @@
+id,property,check_in,check_out,status,channel,channel_ref,guest,phone,guests,pets
+B-2288,boathouse,2026-06-27,2026-07-04,confirmed,whatsapp,,Brian Cole,+12075550161,2,0
+B-2301,boathouse,2026-07-04,2026-07-11,confirmed,booking,77012301,Diane Foster,,4,0
+B-2318,boathouse,2026-07-11,2026-07-18,confirmed,whatsapp,,Tom Becker,+12075550141,3,0
+B-2330,boathouse,2026-07-18,2026-07-25,confirmed,airbnb,77012330,Jess Alvarez,,4,0
+B-2342,boathouse,2026-08-01,2026-08-08,confirmed,vrbo,77012342,Martin Shaw,,2,0
+B-2295,dune,2026-07-08,2026-07-13,confirmed,airbnb,77012295,Lena Ortiz,,4,0
+B-2335,dune,2026-07-20,2026-07-27,confirmed,whatsapp,,Paul Grant,+12075550152,5,2
+B-2347,dune,2026-08-08,2026-08-15,confirmed,booking,77012347,Ruth Ng,,6,0
+B-2310,loft,2026-07-10,2026-07-12,confirmed,airbnb,77012310,Ana Silva,,2,0
+B-2327,loft,2026-07-16,2026-07-19,confirmed,booking,77012327,Joel Park,,2,0
+B-2299,pilot,2026-07-04,2026-07-11,confirmed,vrbo,77012299,Rosa Hartley,,8,1
+B-2320,pilot,2026-07-11,2026-07-18,confirmed,whatsapp,,Marcus Webb,+12075550147,7,1
+B-2346,pilot,2026-08-01,2026-08-08,confirmed,airbnb,77012346,Leah Coleman,,8,0
+B-2305,ketch,2026-07-09,2026-07-12,confirmed,whatsapp,,Graham Okafor,+12075550129,4,0
+B-2325,ketch,2026-07-15,2026-07-22,confirmed,whatsapp,,Ellen Brooks,+12075550118,2,0
+B-2312,lantern,2026-07-10,2026-07-14,confirmed,vrbo,77012312,Owen Price,,2,0
+B-2340,lantern,2026-07-24,2026-07-31,confirmed,booking,77012340,Grace Lund,,2,1
+I-4401,boathouse,2026-07-25,2026-08-01,inquiry,booking,77014401,Henrik Dahl,,4,0
+I-4402,pilot,2026-07-22,2026-07-26,inquiry,booking,77014402,Mireille Laurent,,7,0
+I-4404,boathouse,2026-07-25,2026-07-29,inquiry,airbnb,77014404,Beth Moreau,,2,1
+I-4405,lantern,2026-07-19,2026-07-23,inquiry,airbnb,77014405,Sofia Rossi,,3,0
+I-4407,loft,2026-07-11,2026-07-12,inquiry,airbnb,77014407,Ravi Shah,,1,0

@@ -1,0 +1,8 @@
+# Door codes and wifi passwords. Kept out of the handbook so search can never return them:
+# get_access_details hands them only to the guest on a confirmed booking, from 24 hours before check-in.
+boathouse: { door_code: "4817", wifi_network: Kittiwake-Boathouse, wifi_password: harbor-seal-62, note: Keypad on the side door facing the water. The kayak shed uses the same code. }
+dune: { door_code: "3392", wifi_network: Kittiwake-Dune, wifi_password: sand-dollar-18, note: Keypad on the front door. }
+loft: { door_code: "2754", wifi_network: Kittiwake-Loft, wifi_password: chandlery-loft-7, note: Keypad at the street door beside the chandlery; the loft door is unlocked inside. }
+pilot: { door_code: "6081", wifi_network: Kittiwake-Pilot, wifi_password: pilot-light-55, note: Keypad on the garage side door. }
+ketch: { door_code: "1946", wifi_network: Kittiwake-Ketch, wifi_password: jib-and-main-3, note: Keypad on the front door at the top of the ramp. }
+lantern: { door_code: "5528", wifi_network: Kittiwake-Lantern, wifi_password: pine-needle-41, note: Keypad on the porch door. }

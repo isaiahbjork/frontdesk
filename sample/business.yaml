@@ -1,0 +1,98 @@
+# Kittiwake Stays: six holiday rentals in Port Ellery, Maine. Sample data; the domain is reserved (.example).
+# Everything the assistant may say about prices comes from this file, through quote_stay. Validated by src/business.ts.
+
+name: Kittiwake Stays
+sign_off: Kittiwake Stays
+town: Port Ellery
+time_zone: America/New_York
+website: kittiwake.example
+staff: [Maya, Dan]
+
+# Which channels may carry a direct price. Guests on booking sites pay the price shown there.
+channels:
+  whatsapp: { label: WhatsApp, quotes: true }
+  airbnb: { label: Airbnb, quotes: false, note: Guests book and pay on Airbnb at the price shown there. }
+  booking: { label: Booking.com, quotes: false, note: Guests book and pay on Booking.com at the price shown there. }
+  vrbo: { label: Vrbo, quotes: false, note: Guests book and pay on Vrbo at the price shown there. }
+
+check_in: "16:00"
+check_out: "10:00"
+
+pricing:
+  currency: USD
+  # Month-day ranges, inclusive. Nights outside every range are low season.
+  seasons:
+    - { name: high, from: 07-01, to: 08-31 }
+    - { name: shoulder, from: 06-01, to: 06-30 }
+    - { name: shoulder, from: 09-01, to: 10-15 }
+  # Priced like Friday and Saturday nights.
+  holiday_nights: [2026-09-06, 2026-10-11]
+  discounts:
+    - { min_nights: 28, percent: 20, label: Monthly stay }
+    - { min_nights: 7, percent: 10, label: Weekly stay }
+  pet_fee: { per_pet: 75, max_pets: 2 }
+  tax: { label: Lodging tax, percent: 9 }
+
+properties:
+  boathouse:
+    name: The Boathouse
+    bedrooms: 2
+    sleeps: 4
+    pets: false
+    summary: On the water at the end of Harbor Road; the deck is over the harbor. Two kayaks.
+    nightly: { low: 165, shoulder: 215, high: 295 }
+    weekend_extra: 40
+    cleaning: 125
+    min_nights: { low: 2, shoulder: 3, high: 3 }
+  dune:
+    name: Dune Cottage
+    bedrooms: 3
+    sleeps: 6
+    pets: true
+    summary: Five minutes' walk to Sand Cove beach. Fenced back yard.
+    nightly: { low: 185, shoulder: 245, high: 325 }
+    weekend_extra: 40
+    cleaning: 150
+    min_nights: { low: 2, shoulder: 3, high: 3 }
+  loft:
+    name: Harbor Loft
+    bedrooms: 1
+    sleeps: 2
+    pets: false
+    summary: Above the chandlery on the harbor, up 18 steep stairs.
+    nightly: { low: 115, shoulder: 145, high: 185 }
+    weekend_extra: 25
+    cleaning: 85
+    min_nights: { low: 2, shoulder: 2, high: 3 }
+  pilot:
+    name: Pilot's Rest
+    bedrooms: 4
+    sleeps: 8
+    pets: true
+    summary: On Pilot Hill above the harbor, with a hot tub. Let by the week in July and August.
+    nightly: { low: 295, shoulder: 395, high: 545 }
+    weekend_extra: 60
+    cleaning: 225
+    min_nights: { low: 3, shoulder: 3, high: 7 }
+    # In high season, stays start and end on a Saturday.
+    changeover: { high: saturday }
+  ketch:
+    name: Ketch House
+    bedrooms: 2
+    sleeps: 5
+    pets: false
+    summary: Single-level and step-free, with a roll-in shower.
+    nightly: { low: 155, shoulder: 205, high: 265 }
+    weekend_extra: 35
+    cleaning: 120
+    min_nights: { low: 2, shoulder: 3, high: 3 }
+  lantern:
+    name: Lantern Cabin
+    bedrooms: 1
+    sleeps: 3
+    pets: true
+    summary: A cabin in the pines a mile from the harbor. Queen bed and a daybed.
+    nightly: { low: 125, shoulder: 155, high: 195 }
+    weekend_extra: 25
+    cleaning: 95
+    min_nights: { low: 2, shoulder: 2, high: 3 }
