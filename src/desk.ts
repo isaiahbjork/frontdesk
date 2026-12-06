@@ -1,0 +1,238 @@
+import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { frontdeskAgent, messagePrompt, MESSAGE_CAPS } from "./agent.ts";
+import type { Booking, Business } from "./business.ts";
+import { Calendar } from "./calendar.ts";
+import { OutboxSender } from "./channels/outbox.ts";
+import type { Inbound, Sender } from "./channels/types.ts";
+import { runAgent, type Agent, type RunResult } from "./handrail/agent.ts";
+import { decide, type DecisionInput } from "./handrail/approvals.ts";
+import { Ledger, type Approval, type Run } from "./handrail/ledger.ts";
+import type { Model } from "./handrail/model.ts";
+import type { Tape } from "./handrail/tape.ts";
+import { Inbox, stableId, type Conversation, type Message } from "./inbox.ts";
+import { isOptIn, isOptOut } from "./rules.ts";
+import { localDate } from "./time.ts";
+import type { DeskApp } from "./tools.ts";
+
+/**
+ * One inbox for one business: the ledger, the inbox tables, the calendar and a sender, plus the
+ * steps every message goes through. The webhook server and the sample-day runner both drive this.
+ *
+ *   ingest(inbound)  -> conversation + stored message (a repeat delivery returns null)
+ *   answer(message)  -> code decides first (STOP, a person has the conversation), then the agent runs
+ *   decide(approval) -> a person approves, edits or rejects; approving re-checks, then sends
+ */
+export class Desk {
+  readonly dir: string;
+  readonly biz: Business;
+  readonly ledger: Ledger;
+  readonly inbox: Inbox;
+  readonly calendar: Calendar;
+  readonly sender: Sender;
+  readonly now: () => Date;
+
+  constructor(opts: { dir: string; biz: Business; sender?: Sender; now?: () => Date; fresh?: boolean }) {
+    if (opts.fresh) rmSync(opts.dir, { recursive: true, force: true });
+    this.dir = opts.dir;
+    this.biz = opts.biz;
+    this.now = opts.now ?? (() => new Date());
+    this.ledger = new Ledger(join(opts.dir, "ledger.sqlite"), { now: this.now });
+    this.inbox = new Inbox(this.ledger.db);
+    this.calendar = new Calendar(opts.biz, () => this.inbox.arrivals());
+    this.sender = opts.sender ?? new OutboxSender(join(opts.dir, "outbox"));
+  }
+
+  agent(model?: string): Agent<DeskApp> {
+    return frontdeskAgent(this.biz, model);
+  }
+
+  // ---------------------------------------------------------------- who is writing
+  /** WhatsApp: matched to a booking by phone number. Booking sites: the channel manager's booking. */
+  bookingFor(conv: Pick<Conversation, "channel" | "handle">): Booking | null {
+    const all = [...this.biz.bookings, ...this.inbox.arrivals()];
+    if (conv.channel === "whatsapp") {
+      const digits = conv.handle.replace(/\D/g, "");
+      const today = localDate(this.now(), this.biz.config.time_zone);
+      const mine = all.filter((b) => b.status === "confirmed" && b.phone.replace(/\D/g, "") === digits);
+      // The current or next stay; failing that, the most recent one.
+      return (
+        mine.filter((b) => b.check_out >= today).sort((a, b) => a.check_in.localeCompare(b.check_in))[0] ??
+        mine.sort((a, b) => b.check_out.localeCompare(a.check_out))[0] ??
+        null
+      );
+    }
+    return all.find((b) => b.channel === conv.channel && b.channel_ref === conv.handle) ?? null;
+  }
+
+  conversationId(inbound: Pick<Inbound, "channel" | "from">): string {
+    return `${inbound.channel === "whatsapp" ? "wa" : inbound.channel}:${inbound.from}`;
+  }
+
+  /** Stores a guest message. Returns null for a message the channel already delivered once. */
+  ingest(inbound: Inbound, id = stableId("msg", inbound.channel, inbound.channel_message_id)): Message | null {
+    const handle = inbound.from;
+    const booking = this.bookingFor({ channel: inbound.channel, handle });
+    const conv = this.inbox.ensureConversation({
+      id: this.conversationId(inbound),
+      channel: inbound.channel,
+      guest: booking?.guest ?? inbound.name ?? handle,
+      handle,
+      booking_id: booking?.id ?? null,
+    });
+    const fresh = this.inbox.addMessage({
+      id,
+      conversation_id: conv.id,
+      direction: "in",
+      at: inbound.at.toISOString(),
+      text: inbound.text,
+      channel_message_id: inbound.channel_message_id,
+    });
+    return fresh ? this.inbox.message(id) : null;
+  }
+
+  // ---------------------------------------------------------------- answering a message
+  app(message: Message, phase: DeskApp["phase"]): DeskApp {
+    const conversation = this.inbox.conversation(message.conversation_id);
+    return {
+      biz: this.biz,
+      inbox: this.inbox,
+      calendar: this.calendar,
+      sender: this.sender,
+      conversation,
+      message,
+      booking: this.bookingFor(conversation),
+      now: this.now,
+      phase,
+      retrieved: new Set(),
+      handedOut: new Set(),
+      drafted: false,
+      closed: false,
+      escalated: conversation.status === "with_staff",
+    };
+  }
+
+  /** Why code, not the model, handles this message (an opt-out, a person has the conversation), or null. */
+  skipReason(message: Message): string | null {
+    const conv = this.inbox.conversation(message.conversation_id);
+    if (isOptOut(message.text)) return "Opt-out (STOP): the conversation is closed to the assistant.";
+    if (conv.status === "opted_out")
+      return isOptIn(message.text) ? "Opt-in (START): the guest can be answered again." : "The guest opted out; nothing is drafted.";
+    if (conv.status === "with_staff")
+      return `A person has this conversation (${conv.status_reason ?? "taken over"}); nothing is drafted.`;
+    return null;
+  }
+
+  /**
+   * Decides in code what can be decided in code, then runs the agent. Every message gets a run in the
+   * ledger, including the ones the agent never sees, so the log shows why nothing was drafted.
+   */
+  async answer(
+    message: Message,
+    /** `tape` is opened only when the agent actually runs (a skipped message has no tape). */
+    opts: { model: Model; modelId: string; mode: string; tape?: () => Tape },
+  ): Promise<RunResult & { skipped?: string }> {
+    const conv = this.inbox.conversation(message.conversation_id);
+    const at = message.at;
+    const skipped = this.skipReason(message);
+    if (isOptOut(message.text) && conv.status !== "opted_out") {
+      this.inbox.setStatus(conv.id, "opted_out", "The guest sent STOP", at);
+      this.note(conv.id, at, `${conv.guest} opted out. Nothing more will be drafted or sent unless they write START.`);
+    } else if (conv.status === "opted_out" && isOptIn(message.text)) {
+      this.inbox.setStatus(conv.id, "ai", "The guest sent START", at);
+    }
+    if (skipped) {
+      const runId = this.ledger.startRun({ agent: "frontdesk", label: message.id, mode: opts.mode, model: "none" });
+      this.ledger.addStep(runId, { kind: "note", name: "no_run", status: "skipped", reason: skipped });
+      this.inbox.setRun(message.id, runId);
+      return { run: this.ledger.finishRun(runId, { status: "completed", summary: skipped }), approvals: [], skipped };
+    }
+
+    const agent = this.agent(opts.modelId);
+    const app = this.app(message, "draft");
+    const prompt = messagePrompt(this.biz, conv, app.booking, this.inbox.messages(conv.id), message);
+    const result = await runAgent(agent, prompt, {
+      ledger: this.ledger,
+      model: opts.model,
+      app,
+      caps: MESSAGE_CAPS,
+      label: message.id,
+      mode: opts.mode,
+      tape: opts.tape?.(),
+    });
+    this.inbox.setRun(message.id, result.run.id);
+    return result;
+  }
+
+  // ---------------------------------------------------------------- people
+  /** The app for approving a queued draft: the message it answered, the state of the world now. */
+  appForApproval(approvalId: string, by?: string): DeskApp {
+    const approval = this.ledger.approval(approvalId);
+    const message = this.inbox.messageForRun(approval.run_id);
+    if (!message) throw new Error(`Approval ${approvalId} belongs to no guest message.`);
+    return { ...this.app(message, "approve"), approver: by, approvalId };
+  }
+
+  decide(approvalId: string, input: DecisionInput, tape?: Tape): Promise<Approval> {
+    return decide(approvalId, input, {
+      ledger: this.ledger,
+      tools: this.agent().tools,
+      app: this.appForApproval(approvalId, input.by),
+      tape,
+    });
+  }
+
+  /**
+   * Why a waiting draft can't be approved right now (window closed, guest opted out, dates booked...),
+   * or null. The console shows this next to the draft instead of an Approve button.
+   */
+  async blocked(approval: Approval): Promise<string | null> {
+    const tool = this.agent().tools.find((t) => t.name === approval.tool);
+    if (!tool?.check) return null;
+    try {
+      await tool.check(JSON.parse(approval.input), {
+        app: this.appForApproval(approval.id),
+        runId: approval.run_id,
+        model: () => Promise.reject(new Error("no model")),
+      });
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  /** A team member answered the guest themselves (from their phone, say). The assistant stops drafting there. */
+  staffReply(conversationId: string, by: string, text: string, at = this.now()): void {
+    const iso = at.toISOString();
+    this.inbox.addMessage({ id: stableId("staff", conversationId, iso, text), conversation_id: conversationId, direction: "staff", at: iso, text, by });
+    const conv = this.inbox.conversation(conversationId);
+    if (conv.status === "ai") this.inbox.setStatus(conversationId, "with_staff", `${by} replied directly`, iso);
+  }
+
+  /** A person hands the conversation back to the assistant and closes its open handoffs. */
+  handBack(conversationId: string, by: string, at = this.now()): void {
+    const iso = at.toISOString();
+    const conv = this.inbox.conversation(conversationId);
+    if (conv.status !== "with_staff") throw new Error(`${conversationId} is ${conv.status}, not with a person.`);
+    this.inbox.resolveHandoffs(conversationId, by, iso);
+    this.inbox.setStatus(conversationId, "ai", `Handed back by ${by}`, iso);
+    this.note(conversationId, iso, `${by} handed the conversation back to the assistant.`);
+  }
+
+  /** A booking that arrived from a channel after the bookings file was read. Blocks the dates from now on. */
+  addBooking(b: Booking, at = this.now()): void {
+    this.inbox.addArrival(b, at.toISOString());
+  }
+
+  private note(conversationId: string, at: string, text: string): void {
+    this.inbox.addMessage({ id: stableId("note", conversationId, at, text), conversation_id: conversationId, direction: "note", at, text });
+  }
+
+  runFor(messageId: string): Run | undefined {
+    return this.ledger.runs({ label: messageId }).at(-1);
+  }
+
+  close(): void {
+    this.ledger.close();
+  }
+}
